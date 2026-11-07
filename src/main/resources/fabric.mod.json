@@ -3,7 +3,7 @@
   "id": "venomous",
   "version": "${version}",
   "name": "Venomous",
-  "description": "A Meteor Client addon for Minecraft 26.3.",
+  "description": "Meteor Client addon with anticheat-bypass modules for Minecraft 26.3.",
   "license": "GPL-3.0-or-later",
   "authors": [
     "International Duck Incorporated"
