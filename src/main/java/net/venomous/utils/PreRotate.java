@@ -9,38 +9,17 @@ import meteordevelopment.meteorclient.utils.player.Rotations;
 import meteordevelopment.orbit.EventHandler;
 import meteordevelopment.orbit.EventPriority;
 
-/**
- * Rotate, then act <em>before</em> the movement packet.
- *
- * <h2>Why this exists</h2>
- *
- * Meteor's {@link Rotations#rotate(double, double, int, Runnable)} runs its callback from
- * {@code SendMovementPacketsEvent.Post} — that is, <em>after</em> the tick's position packet has
- * already been flushed. Any interaction performed from that callback therefore reaches the server
- * <em>after</em> the movement packet for the same tick.
- *
- * <p>A vanilla client always sends its interaction before its movement packet. The inverted ordering
- * is exactly what anticheats fingerprint and report as "attacking/placing on POST".
- *
- * <p>This helper keeps Meteor's rotation handling (so the rotation itself is still spoofed and
- * smoothed normally) but defers the <em>action</em> to {@code SendMovementPacketsEvent.Pre} of a
- * following tick, once the server has actually observed the rotation the action depends on.
- *
- * <h2>Usage</h2>
- *
- * Replace:
- * <pre>{@code Rotations.rotate(yaw, pitch, 10, () -> doThing());}</pre>
- * with:
- * <pre>{@code PreRotate.rotateThenOnPitch(this, yaw, pitch, () -> doThing());}</pre>
- *
- * <p>Passing {@code this} ties the action to the module's lifetime: it is dropped if the module
- * is switched off before the rotation lands.</p>
- */
+// rotate, then act before the movement packet.
+// meteor's Rotations.rotate runs its callback on SendMovementPacketsEvent.Post, so the interaction
+// reaches the server after that tick's movement packet - "attacking/placing on POST" per
+// AntiCheat-Addition. this keeps meteor's rotation handling but defers the action to Pre of a
+// following tick, once the server has actually seen the rotation.
+// passing the module as owner ties the action to its lifetime: switched off = dropped
 public final class PreRotate {
-    /** How close the server-side rotation must be, in degrees, before the action fires. */
+    // how close the server rotation must be, degrees, before the action fires
     private static final float TOLERANCE = 1.5F;
 
-    /** Ticks a queued action may wait for its rotation before being discarded. */
+    // ticks a queued action may wait for its rotation before being discarded
     private static final int MAX_AGE = 5;
 
     private static final DeferredActions<Runnable> PENDING = new DeferredActions<>();
@@ -49,7 +28,7 @@ public final class PreRotate {
     private PreRotate() {
     }
 
-    /** Subscribes the dispatcher to Meteor's event bus. Idempotent. */
+    // subscribes the dispatcher to meteor's event bus; idempotent
     public static void init() {
         if (!initialised && MeteorClient.EVENT_BUS != null) {
             MeteorClient.EVENT_BUS.subscribe(PreRotate.class);
@@ -57,35 +36,14 @@ public final class PreRotate {
         }
     }
 
-    /**
-     * Requests a rotation and queues an action that waits only for the pitch to be sent.
-     *
-     * <p>The action is dropped unless {@code owner} is still active when it fires.</p>
-     *
-     * <p>For a caller whose yaw is the player's own. The yaw then changes as the player looks
-     * around, and comparing the requested yaw with the last one sent measures the mouse rather
-     * than the rotation: two degrees of mouse movement in a tick is enough to hold the action back,
-     * and the action is discarded after five ticks - so the caller would act only while the player
-     * happened to be holding the mouse still, which is the opposite of what a free camera is for.</p>
-     *
-     * <p>The yaw does not need waiting for either way. Whether the rotation the server holds is the
-     * one the caller needs is the caller's own question, and it is better asked of the rotation the
-     * server actually has - the scaffold asks it of the ray it traces.</p>
-     */
+    // for a caller whose yaw is the player's own: that yaw moves with the mouse, so waiting for it
+    // would only fire while the player happens to hold still, and the action dies after 5 ticks.
+    // whether the rotation the server holds is good enough is the caller's own question - the
+    // scaffold asks it of the ray it traces
     public static void rotateThenOnPitch(Module owner, double yaw, double pitch, Runnable action) {
         queue(owner, owner::isActive, yaw, pitch, 10, action, true, false);
     }
 
-    /**
-     * Requests a rotation and runs {@code action} in the PRE phase once the server has seen it.
-     *
-     * @param guard    re-checked immediately before the action runs, outside the lock; a false
-     *                 result discards the action
-     * @param yaw      target yaw, degrees
-     * @param pitch    target pitch, degrees
-     * @param priority rotation priority handed to Meteor, higher wins contention
-     * @param action   the interaction to perform; never run from POST
-     */
     private static void queue(Object owner, DeferredActions.Guard guard, double yaw, double pitch, int priority,
                                Runnable action, boolean replace, boolean yawMatters) {
         if (action == null) {
@@ -95,73 +53,33 @@ public final class PreRotate {
 
         init();
 
-        // Ask Meteor to perform the rotation, but deliberately pass no callback: running it would
-        // put us back in the POST phase, which is the whole problem.
+        // no callback to Rotations.rotate: running one would put us back on POST
         Rotations.rotate(yaw, pitch, priority, null);
 
         PENDING.add(owner, guard, (float) yaw, (float) pitch, action, replace, yawMatters);
     }
 
-    /** Drops every queued action. */
     public static void cancelAll() {
         PENDING.clear();
     }
 
-    /**
-     * Whether {@code owner} has an action queued and still waiting to run.
-     *
-     * <p>It fires in the movement packet's PRE phase, which is after the player's own tick has
-     * already sent whatever input packets that tick carries. A caller that must not share a tick
-     * with its own queued action - a placement and the sneak input, say - asks this at the start of
-     * the tick and holds off until the queue is empty again.</p>
-     */
+    // a caller that must not share a tick with its own queued action (placement + sneak input)
+    // asks this at the start of the tick
     public static boolean hasPending(Module owner) {
         return PENDING.has(owner);
     }
 
-    /**
-     * Re-stages the rotation on the live camera, so the server's yaw never outlives the mouse.
-     *
-     * <h2>Why this exists</h2>
-     *
-     * Meteor consumes every rotation it is handed in the same tick's movement packets, but it also
-     * keeps a memory: when no new rotation arrives, it re-sends the <em>last</em> one for up to
-     * {@code rotationHoldTicks} (default 4) more ticks - and it does that by briefly writing the
-     * player's own rotation to the staged angle for the length of the packet. The position delta
-     * in such a packet was integrated by physics that ran on the camera's live yaw, so a mouse
-     * that moved since the staging is a walk the server did not predict, and Grim's
-     * {@code Simulation} reports it - a bridging client collects one-millimetre flags every tick
-     * it looks around while the module is staging, decaying as the mouse settles.
-     *
-     * <p>The way to never have a stale yaw to hold is to never let the hold window show one: the
-     * caller re-stages the rotation every tick with the camera's own yaw, read that tick. This
-     * helper does exactly one re-stage; whether a tick is worth re-staging is the caller's
-     * decision, because only it knows where its no-target ticks are.</p>
-     *
-     * <p>Two things this deliberately does <em>not</em> do:</p>
-     * <ul>
-     *   <li>it does not touch the queue - the staged entry keeps the aim it was waiting for, and
-     *       its age-out clock keeps running;</li>
-     *   <li>it does not move the view - the staged yaw was already the camera's own yaw by
-     *       contract, so re-staging with the live camera changes nothing the player can see. It
-     *       only stops the server's idea of the yaw from outliving the mouse that moved it.</li>
-     * </ul>
-     *
-     * @param cameraYaw the player's own yaw, read this tick
-     * @param pitch     the pitch to hold - the caller's staged aim, with its wobble
-     */
+    // re-stages the rotation on the live camera yaw. when no fresh rotation arrives meteor re-sends
+    // the last staged one for up to rotationHoldTicks (default 4) by overwriting the packet
+    // rotation: the walk in that packet ran on the live camera yaw, so every degree the mouse moved
+    // since staging is unpredicted movement to grim's Simulation. doesn't touch the queue and
+    // doesn't move the view - the staged yaw was already the camera's own
     public static void followCameraYaw(double cameraYaw, double pitch) {
-        // Priority 10 is what rotateThenOnPitch hands to Meteor, so a refresh can never
-        // outrank - or be outranked by - the caller's own staging within the same tick.
+        // priority 10 matches rotateThenOnPitch so a refresh can't outrank the caller's own staging
         Rotations.rotate(cameraYaw, pitch, 10, null);
     }
 
-    /**
-     * Fires queued actions ahead of the movement packet.
-     *
-     * <p>Runs at {@code HIGHEST} priority so the interaction is written before anything else this
-     * tick tries to send movement.
-     */
+    // highest priority: the interaction is written before anything else sends movement this tick
     @EventHandler(priority = EventPriority.HIGHEST)
     private static void onSendMovementPacketsPre(SendMovementPacketsEvent.Pre event) {
         if (PENDING.isEmpty()) {
@@ -170,16 +88,15 @@ public final class PreRotate {
 
         List<DeferredActions.Pending<Runnable>> ready = PENDING.drain(PreRotate::isServerReady, MAX_AGE);
 
-        // Run outside the lock: actions may themselves queue further rotations. The guard
-        // is evaluated here, at the last possible moment, rather than when the action was
-        // collected - a queued action may legitimately have been invalidated in between.
+        // run outside the lock: actions may queue more rotations. the guard is checked last - a
+        // queued action may have been invalidated while waiting
         for (DeferredActions.Pending<Runnable> pending : ready) {
             if (pending.guard() != null && !pending.guard().shouldStillRun()) continue;
             pending.action().run();
         }
     }
 
-    /** Safety net: never let actions survive across a disconnect or world change. */
+    // never let actions survive a disconnect or world change
     @EventHandler
     private static void onTick(TickEvent.Pre event) {
         if (MeteorClient.mc.player == null || MeteorClient.mc.level == null) {
@@ -187,7 +104,6 @@ public final class PreRotate {
         }
     }
 
-    /** True once the rotation the server last received matches what this action needs. */
     private static boolean isServerReady(DeferredActions.Pending<Runnable> pending) {
         return RotationReadiness.isReady(
             Rotations.serverYaw, Rotations.serverPitch,

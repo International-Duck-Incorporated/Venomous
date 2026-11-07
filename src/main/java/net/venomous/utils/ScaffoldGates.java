@@ -2,43 +2,16 @@ package net.venomous.utils;
 
 import java.util.Collection;
 
-/**
- * The conditions that decide whether {@code v-scaffold} is allowed to act at all.
- *
- * <p>Free of Minecraft types so it unit-tests on a plain JVM, in the same spirit as
- * {@link SneakTiming} and {@link ScaffoldCadence}.</p>
- *
- * <h2>Block choice</h2>
- *
- * <p>Vape's Scaffold carries a {@code Blacklist} ("Scaffold will not use these blocks") with a
- * picker, and a {@code Whitelist} ("Only activates scaffold when using..."). Ours picked any
- * {@code BlockItem} in the hotbar with no way to exclude anything, which is a real problem on a
- * server that hands you glass, ladders and glowstone - bridging with those looks nothing like a
- * person building with one material.</p>
- *
- * <h2>Pitch gate</h2>
- *
- * <p>Vape also gates placement on head pitch: {@code Pitch check} plus a {@code Pitch} threshold,
- * described as "Scaffold will not activate unless...". We have {@code pitch-assist}, which does the
- * opposite - it pitches you <em>down</em> near an edge to defeat NCP/Vulcan pitch checks. A gate is
- * the complementary control: refuse to place unless the head is pointed somewhere a person about to
- * bridge would be pointed. Together the two bracket the plausible range.</p>
- */
+// block choice and head-pitch gate for v-scaffold, no minecraft types.
+// whitelist/blacklist/pitch-check mirror Vape's Scaffold settings. the pitch gate complements
+// pitch-assist (which pitches you down near edges to defeat NCP/Vulcan checks) by refusing to
+// place unless the head is already pointed where a bridging player would point it
 public final class ScaffoldGates {
     private ScaffoldGates() {
     }
 
-    /**
-     * Whether a block may be placed.
-     *
-     * <p>A blacklist entry always wins. A whitelist only restricts when it actually has entries, so
-     * configuring the list and leaving it empty does not silently stop the module placing.</p>
-     *
-     * @param inWhitelist the block appears in the whitelist
-     * @param inBlacklist the block appears in the blacklist
-     * @param whitelist   the whitelist setting, possibly empty
-     * @param blacklist   the blacklist setting, possibly empty
-     */
+    // a blacklist entry always wins; a whitelist only restricts once it has entries, so turning
+    // the feature on without picking anything doesn't silently stop the module
     public static boolean blockAllowed(boolean inWhitelist, boolean inBlacklist,
                                        Collection<?> whitelist, Collection<?> blacklist) {
         if (inBlacklist) return false;
@@ -46,11 +19,7 @@ public final class ScaffoldGates {
         return inWhitelist;
     }
 
-    /**
-     * Convenience for {@link #blockAllowed} over two membership sets.
-     *
-     * <p>{@code block} may be null, which is not allowed unless neither list restricts.</p>
-     */
+    // block may be null: only allowed when neither list restricts
     public static boolean blockAllowed(Object block, Collection<?> whitelist, Collection<?> blacklist) {
         if (block == null) {
             return (whitelist == null || whitelist.isEmpty()) && (blacklist == null || blacklist.isEmpty());
@@ -63,16 +32,8 @@ public final class ScaffoldGates {
         return set != null && set.contains(block);
     }
 
-    /**
-     * Whether the head is pointed somewhere plausible for bridging.
-     *
-     * <p>Minecraft's pitch runs -90 (straight up) to +90 (straight down), so "looking down by at
-     * least {@code threshold} degrees" is {@code pitch >= threshold}. A threshold of 0 disables the
-     * gate, which is the default.</p>
-     *
-     * @param playerPitch   the player's current X rotation
-     * @param thresholdDeg  degrees of downward pitch required
-     */
+    // minecraft pitch: -90 straight up, +90 straight down, so looking down by at least threshold
+    // is pitch >= threshold. 0 disables the gate (the default)
     public static boolean pitchAllows(float playerPitch, int thresholdDeg) {
         if (thresholdDeg <= 0) return true;
         return playerPitch >= thresholdDeg;

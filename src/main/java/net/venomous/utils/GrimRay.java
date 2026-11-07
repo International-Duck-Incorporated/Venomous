@@ -1,35 +1,19 @@
 package net.venomous.utils;
 
-/**
- * A local replica of the geometry Grim's scaffolding checks use.
- *
- * <p>This exists because the server only says "flagged", never why, and guessing from angles was
- * wrong twice already. Reproducing the check on the client turns "Grim says RotationPlace" into
- * "this ray misses this box, and here is the angle that would have hit it", which is answerable
- * without a round trip. It is what the placement is gated on, so it is part of the module rather
- * than instrumentation.</p>
- *
- * <p>The slab method and its comparisons are transcribed from Grim's
- * {@code ReachUtils.calculateIntercept} (1.8 branch), which the 2.0 scaffolding checks still call.
- * The candidate set matches {@code RotationPlace}: the current rotation, the previous yaw with the
- * current pitch, and the fully previous rotation - any one hitting is a pass.</p>
- */
+// local replica of the geometry grim's scaffolding checks use, so a "flagged" can be answered on
+// the client instead of guessed at from angles.
+// slab method transcribed from grim's ReachUtils.calculateIntercept (1.8 branch); the candidate
+// set matches RotationPlace: current rotation, previous yaw + current pitch, fully previous
+// rotation - any one hitting is a pass
 public final class GrimRay {
     private GrimRay() {
     }
 
-    /** Grim's eye positions for a living player: the standing height and the sneaking one. */
+    // grim's eye positions for a living player: standing and sneaking
     public static final double[] EYE_HEIGHTS = {1.62D, 1.27D};
 
-    /**
-     * Whether a ray from the eye at {@code (yaw, pitch)} meets an axis-aligned box.
-     *
-     * <p>Direction convention copied from Grim: {@code (-sin(yaw)cos(pitch), -sin(pitch),
-     * cos(yaw)cos(pitch))} in degrees, matching Minecraft's {@code getLookVector}.</p>
-     *
-     * @param minX/minY/minZ the box minimum
-     * @param maxX/maxY/maxZ the box maximum
-     */
+    // does a ray from the eye at (yaw, pitch) meet the box. direction convention copied from grim:
+    // (-sin(yaw)cos(pitch), -sin(pitch), cos(yaw)cos(pitch)), matching getLookVector
     public static boolean hits(double eyeX, double eyeY, double eyeZ, double yaw, double pitch,
                                double minX, double minY, double minZ,
                                double maxX, double maxY, double maxZ) {
@@ -37,7 +21,7 @@ public final class GrimRay {
             Double.POSITIVE_INFINITY);
     }
 
-    /** As above, but bounded to a maximum distance along the ray. */
+    // same, bounded to a max distance along the ray
     public static boolean hits(double eyeX, double eyeY, double eyeZ, double yaw, double pitch,
                                double minX, double minY, double minZ,
                                double maxX, double maxY, double maxZ, double maxDistance) {
@@ -51,7 +35,7 @@ public final class GrimRay {
         double tMin = Double.NEGATIVE_INFINITY;
         double tMax = Double.POSITIVE_INFINITY;
 
-        // Grim's axis-parallel guard: squared direction below this counts as parallel.
+        // grim's axis-parallel guard: squared direction below this counts as parallel
         double parallel = 1.0000000116860974E-7;
 
         if (dx * dx < parallel) {
@@ -81,14 +65,12 @@ public final class GrimRay {
             tMax = Math.min(tMax, Math.max(t1, t2));
         }
 
-        // The box is behind the eye, out of reach, or the ray grazes past it.
+        // box is behind the eye, out of reach, or the ray grazes past it
         return tMax >= Math.max(tMin, 0.0D) && tMin <= maxDistance;
     }
 
-    /**
-     * {@code RotationPlace}'s actual pass condition: the union of its candidate rotations and eye
-     * heights, plus the "free pass" where the eye box itself overlaps the target.
-     */
+    // RotationPlace's pass condition: candidate rotations x eye heights, plus a free pass when the
+    // eye box itself overlaps the target - nothing to get wrong at that distance
     public static boolean rotationPlaceWouldPass(double eyeX, double eyeZ, double feetY,
                                                   double yaw, double pitch,
                                                   double lastYaw, double lastPitch,
@@ -103,8 +85,6 @@ public final class GrimRay {
                 return true;
             }
 
-            // Free pass: the eye's own box already overlaps the target, so there is no angle to
-            // get wrong - the player is close enough that the placement cannot be mistaken.
             if (eyeX >= minX && eyeX <= maxX
                 && eyeZ >= minZ && eyeZ <= maxZ
                 && ey >= minY && ey <= maxY) {
