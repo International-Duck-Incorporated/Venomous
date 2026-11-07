@@ -3,8 +3,7 @@ package net.venomous.utils;
 /**
  * Placement cadence arithmetic for {@code v-scaffold}.
  *
- * <p>Free of Minecraft types so it unit-tests on a plain JVM, in the same spirit as
- * {@link AimEase} and {@link ClickTiming}.</p>
+ * <p>Free of Minecraft types so it unit-tests on a plain JVM.</p>
  *
  * <h2>Why the cadence has a floor</h2>
  *
@@ -112,19 +111,5 @@ public final class ScaffoldCadence {
 
         return Math.max(nominal - (CADENCE_JITTER_MS - jitter),
             ACADDITION_MIN_STRAIGHT_DELAY_MS);
-    }
-
-    /**
-     * The mean interval a configuration actually produces.
-     *
-     * <p>Jitter is a uniform roll, so the mean cooldown is the midpoint of the range it spans.
-     * This is the number the anticheat's batch average is compared against, so this is what has to
-     * clear {@link #ACADDITION_MIN_STRAIGHT_DELAY_MS}.</p>
-     */
-    public static double meanIntervalMillis(int placeDelay, int jitterMs) {
-        double nominal = nominalGapMillis(placeDelay);
-        int jitter = Math.max(0, Math.min(jitterMs, CADENCE_JITTER_MS));
-
-        return nominal - jitter / 2.0;
     }
 }

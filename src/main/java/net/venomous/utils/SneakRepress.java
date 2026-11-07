@@ -4,7 +4,7 @@ package net.venomous.utils;
  * Whether a <em>fresh</em> crouch may start on this tick, given when the last placement left.
  *
  * <p>Free of Minecraft types so it unit-tests on a plain JVM, in the same spirit as
- * {@link SneakTiming}, {@link ClickTiming} and {@link ScaffoldCadence}.</p>
+ * {@link SneakTiming} and {@link ScaffoldCadence}.</p>
  *
  * <h2>Why a delay is needed at all</h2>
  *

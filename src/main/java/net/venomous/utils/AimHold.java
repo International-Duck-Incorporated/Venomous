@@ -4,7 +4,7 @@ package net.venomous.utils;
  * How long the smoothed pitch stays put after a placement instead of chasing the next face.
  *
  * <p>Free of Minecraft types so it unit-tests on a plain JVM, in the same spirit as
- * {@link AimEase}, {@link SneakTiming} and {@link ScaffoldCadence}.</p>
+ * {@link SneakTiming} and {@link ScaffoldCadence}.</p>
  *
  * <h2>Why a hold is needed at all</h2>
  *

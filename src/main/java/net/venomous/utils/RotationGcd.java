@@ -33,27 +33,6 @@ public final class RotationGcd {
     }
 
     /**
-     * Snaps a rotation delta onto the sensitivity grid.
-     *
-     * <p>Rounds to the nearest multiple rather than truncating: a real mouse count maps to the
-     * nearest representable angle, so rounding matches the client and truncation would bias
-     * every step downwards.</p>
-     *
-     * @param sensitivity the configured mouse sensitivity
-     * @param delta       the intended rotation delta in degrees
-     * @return the quantised delta, or the original when the GCD is not usable
-     */
-    public static float quantize(double sensitivity, float delta) {
-        double gcd = factor(sensitivity);
-
-        if (gcd <= 0.0001) {
-            return delta;
-        }
-
-        return (float)(Math.round(delta / gcd) * gcd);
-    }
-
-    /**
      * Snaps a target rotation onto the grid, measured from the rotation the server already holds.
      *
      * <p>Rotation checks do not validate absolute angles; they validate the <em>step</em> between

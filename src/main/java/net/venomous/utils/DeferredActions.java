@@ -71,10 +71,6 @@ public final class DeferredActions<A> {
         public Guard guard() {
             return this.guard;
         }
-
-        void age() {
-            this.age++;
-        }
     }
 
     private final List<Pending<A>> pending = new ArrayList<>();
@@ -87,17 +83,7 @@ public final class DeferredActions<A> {
      * @param yaw     aim in degrees, reported back through {@link Pending#yaw()}
      * @param pitch   aim in degrees, reported back through {@link Pending#pitch()}
      * @param action  the action to run once the aim is reached
-     * @param replace when true, this caller's earlier pending entries are discarded first.
-     *                Pass false when the caller is deliberately queuing a sequence of actions
-     *                that must all run, such as a macro throwing an item then using a charge.
-     */
-    public synchronized void add(Object owner, Guard guard, float yaw, float pitch, A action, boolean replace) {
-        add(owner, guard, yaw, pitch, action, replace, true);
-    }
-
-    /**
-     * Queues an action, with a choice about whether the yaw has to have landed.
-     *
+     * @param replace when true, this caller's earlier pending entries are discarded first
      * @param yawMatters false when the caller does not need the yaw to have been sent - because
      *                   the yaw is the player's own and moves with the mouse
      */
@@ -131,48 +117,8 @@ public final class DeferredActions<A> {
         return false;
     }
 
-    /**
-     * The newest action this caller has queued and still waiting to run, or {@code null}.
-     *
-     * <p>"Newest" and not "only": a caller in sequence mode queues several entries at once and
-     * they all sit here until they fire, so the last one in queue order is its current intent.
-     * Callers ask this for what their aim was when they queued - the yaw the rotation is being
-     * held at and the pitch it is waiting for - without keeping their own copy of the aim.</p>
-     *
-     * @param owner identity of the caller, compared by reference as everywhere else here
-     */
-    public synchronized Pending<A> find(Object owner) {
-        Pending<A> found = null;
-
-        for (Pending<A> entry : this.pending) {
-            if (entry.owner == owner) found = entry;
-        }
-
-        return found;
-    }
-
-    public synchronized int size() {
-        return this.pending.size();
-    }
-
     public synchronized void clear() {
         this.pending.clear();
-    }
-
-    /**
-     * Removes and returns the caller's queued action, or {@code null} if none is queued.
-     *
-     * <p>Owner-scoped removal: a module that has fired its deferred action must not take another
-     * caller's still-pending entry with it - the queue is shared, the intent is not.</p>
-     */
-    public synchronized Pending<A> remove(Object owner) {
-        Pending<A> found = this.find(owner);
-        if (found == null) {
-            return null;
-        }
-
-        this.pending.remove(found);
-        return found;
     }
 
     /**
@@ -209,8 +155,7 @@ public final class DeferredActions<A> {
 
     /**
      * The loop above walks back to front so entries can be removed while iterating, which leaves
-     * the survivors in reverse queue order. A sequenced macro depends on the real order - it
-     * would throw the wind charge before the pearl it was supposed to follow.
+     * the survivors in reverse queue order. Callers get the entries in the order they were queued.
      */
     private static <A> List<Pending<A>> reversed(List<Pending<A>> ready) {
         Collections.reverse(ready);

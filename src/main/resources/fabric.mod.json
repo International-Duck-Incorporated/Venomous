@@ -18,9 +18,6 @@
       "net.venomous.VenomousAddon"
     ]
   },
-  "mixins": [
-    "venomous.mixins.json"
-  ],
   "custom": {
     "meteor-client:color": "95,210,80",
     "modmenu": {

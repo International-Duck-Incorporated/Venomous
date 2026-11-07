@@ -3,7 +3,7 @@ package net.venomous.utils;
 /**
  * Where to point when placing a block against a given face, and whether placing is legal at all.
  *
- * <p>Free of Minecraft types so it unit-tests on a plain JVM, in the same spirit as {@link AimEase},
+ * <p>Free of Minecraft types so it unit-tests on a plain JVM, in the same spirit as
  * {@link ScaffoldGates} and {@link ScaffoldCadence}.</p>
  *
  * <h2>Why the face, and not the block centre</h2>
@@ -90,40 +90,6 @@ public final class ScaffoldAim {
             blockY + 0.5 + normal[1] * halfExtent,
             blockZ + 0.5 + normal[2] * halfExtent
         };
-    }
-
-    /**
-     * The yaw to look at a face whose normal is horizontal.
-     *
-     * <p>This is the heading of the support's side, and it is deliberately a discrete answer rather
-     * than a computed angle. The placement face is half a block from the player's feet, so the
-     * angle to it is measured against a horizontal offset of a few tenths of a block: the
-     * geometric yaw to it swings by ten to seventeen degrees for a fraction of a block of movement,
-     * and it swings in whichever direction the player happens to be drifting.</p>
-     *
-     * <p>That matters because the camera and the rotation the server is told are the same angle,
-     * and the camera is what the movement is computed from. A camera that chases a noisy target is
-     * a feedback loop: the camera turns, the player walks a different way, the target moves, the
-     * camera turns further. The live log caught that loop as a pendulum swinging thirty degrees
-     * either side of the target, one swing every ten ticks.</p>
-     *
-     * <p>The side of the support does not move as the player walks - it only changes when the
-     * bridge advances a block - so this heading is stable, and the camera settles on it instead
-     * of chasing itself.</p>
-     *
-     * @param normal the face normal, as returned by Meteor's place-side resolution
-     * @return the yaw that faces that normal, in Minecraft's convention
-     */
-    public static float headingFor(double[] normal) {
-        if (normal == null || normal[1] != 0.0D) {
-            // A vertical face has no heading of its own; the caller keeps the current one.
-            return Float.NaN;
-        }
-
-        if (normal[2] < 0.0D) return 180.0F;   // north
-        if (normal[2] > 0.0D) return 0.0F;     // south
-        if (normal[0] > 0.0D) return -90.0F;   // east
-        return 90.0F;                          // west
     }
 
     /**

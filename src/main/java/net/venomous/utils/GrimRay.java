@@ -114,19 +114,4 @@ public final class GrimRay {
 
         return false;
     }
-
-    /** Grimming's reach gate, {@code BLOCK_INTERACTION_RANGE} with no slack on this check. */
-    public static boolean withinReach(double eyeX, double eyeY, double eyeZ,
-                                      double minX, double minY, double minZ,
-                                      double maxX, double maxY, double maxZ) {
-        double cx = Math.max(minX, Math.min(eyeX, maxX));
-        double cy = Math.max(minY, Math.min(eyeY, maxY));
-        double cz = Math.max(minZ, Math.min(eyeZ, maxZ));
-
-        double dx = cx - eyeX;
-        double dy = cy - eyeY;
-        double dz = cz - eyeZ;
-
-        return Math.sqrt(dx * dx + dy * dy + dz * dz) <= 4.5D;
-    }
 }

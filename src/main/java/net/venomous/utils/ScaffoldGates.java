@@ -5,8 +5,8 @@ import java.util.Collection;
 /**
  * The conditions that decide whether {@code v-scaffold} is allowed to act at all.
  *
- * <p>Free of Minecraft types so it unit-tests on a plain JVM, in the same spirit as {@link AimEase},
- * {@link ClickTiming}, {@link SneakTiming}, {@link ScaffoldCadence} and {@link AimGuard}.</p>
+ * <p>Free of Minecraft types so it unit-tests on a plain JVM, in the same spirit as
+ * {@link SneakTiming} and {@link ScaffoldCadence}.</p>
  *
  * <h2>Block choice</h2>
  *

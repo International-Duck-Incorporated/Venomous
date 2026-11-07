@@ -8,7 +8,6 @@ import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.utils.player.Rotations;
 import meteordevelopment.orbit.EventHandler;
 import meteordevelopment.orbit.EventPriority;
-import net.minecraft.world.phys.Vec3;
 
 /**
  * Rotate, then act <em>before</em> the movement packet.
@@ -32,7 +31,7 @@ import net.minecraft.world.phys.Vec3;
  * Replace:
  * <pre>{@code Rotations.rotate(yaw, pitch, 10, () -> doThing());}</pre>
  * with:
- * <pre>{@code PreRotate.rotateThen(this, yaw, pitch, () -> doThing());}</pre>
+ * <pre>{@code PreRotate.rotateThenOnPitch(this, yaw, pitch, () -> doThing());}</pre>
  *
  * <p>Passing {@code this} ties the action to the module's lifetime: it is dropped if the module
  * is switched off before the rotation lands.</p>
@@ -59,30 +58,9 @@ public final class PreRotate {
     }
 
     /**
-     * Decides whether a queued action is still worth running.
+     * Requests a rotation and queues an action that waits only for the pitch to be sent.
      *
-     * <p>A queued action outlives the tick that requested it by up to {@link #MAX_AGE} ticks. A
-     * module switched off in that window would otherwise still perform its interaction - and
-     * would do so against whatever state its teardown just cleared. Every call site must
-     * supply one; there is deliberately no overload that omits it, so the compiler enforces it.</p>
-     */
-    @FunctionalInterface
-    public interface Guard extends DeferredActions.Guard {
-    }
-
-    /** Convenience for module callers: the action is dropped unless {@code owner} is still on. */
-    public static void rotateThen(Module owner, double yaw, double pitch, Runnable action) {
-        rotateThen(owner, yaw, pitch, 10, action);
-    }
-
-    /** As above, with an explicit Meteor rotation priority. */
-    public static void rotateThen(Module owner, double yaw, double pitch, int priority, Runnable action) {
-        queue(owner, owner::isActive, yaw, pitch, priority, action, true, true);
-    }
-
-    /**
-     * As {@link #rotateThen(Module, double, double, Runnable)}, but the action waits only for the
-     * pitch to be sent.
+     * <p>The action is dropped unless {@code owner} is still active when it fires.</p>
      *
      * <p>For a caller whose yaw is the player's own. The yaw then changes as the player looks
      * around, and comparing the requested yaw with the last one sent measures the mouse rather
@@ -99,38 +77,6 @@ public final class PreRotate {
     }
 
     /**
-     * Appends to the caller's existing queue instead of superseding it.
-     *
-     * <p>For macros that deliberately queue a sequence of actions which must all run, such as
-     * throwing an item and then using a charge. Both share one aim, so under the default
-     * superseding behaviour the second request would silently discard the first.</p>
-     */
-    public static void rotateThenSequence(Module owner, double yaw, double pitch, Runnable action) {
-        rotateThenSequence(owner, yaw, pitch, 10, action);
-    }
-
-    /** As above, with an explicit Meteor rotation priority. */
-    public static void rotateThenSequence(Module owner, double yaw, double pitch, int priority, Runnable action) {
-        queue(owner, owner::isActive, yaw, pitch, priority, action, false, true);
-    }
-
-    /**
-     * General form, for callers that are not modules.
-     *
-     * <p>{@code owner} must be a stable identity for the caller - typically {@code this}. Do not
-     * pass the guard as the owner: a method reference such as {@code this::isRunning} creates a
-     * fresh instance on every call, so nothing would ever supersede anything.</p>
-     */
-    public static void rotateThen(Object owner, Guard guard, double yaw, double pitch, Runnable action) {
-        rotateThen(owner, guard, yaw, pitch, 10, action);
-    }
-
-    /** As above, with an explicit Meteor rotation priority. */
-    public static void rotateThen(Object owner, Guard guard, double yaw, double pitch, int priority, Runnable action) {
-        queue(owner, guard, yaw, pitch, priority, action, true, true);
-    }
-
-    /**
      * Requests a rotation and runs {@code action} in the PRE phase once the server has seen it.
      *
      * @param guard    re-checked immediately before the action runs, outside the lock; a false
@@ -140,7 +86,7 @@ public final class PreRotate {
      * @param priority rotation priority handed to Meteor, higher wins contention
      * @param action   the interaction to perform; never run from POST
      */
-    private static void queue(Object owner, Guard guard, double yaw, double pitch, int priority,
+    private static void queue(Object owner, DeferredActions.Guard guard, double yaw, double pitch, int priority,
                                Runnable action, boolean replace, boolean yawMatters) {
         if (action == null) {
             Rotations.rotate(yaw, pitch, priority, null);
@@ -156,19 +102,9 @@ public final class PreRotate {
         PENDING.add(owner, guard, (float) yaw, (float) pitch, action, replace, yawMatters);
     }
 
-    /** Drops every queued action. Call from {@code onDeactivate}. */
+    /** Drops every queued action. */
     public static void cancelAll() {
         PENDING.clear();
-    }
-
-    /**
-     * Drops only this module's queued action, leaving other modules' pending actions alone.
-     *
-     * <p>Use for in-flight clears - a module consuming its own staged shot must not take another
-     * module's still-pending action with it, because the queue is shared and the intent is not.</p>
-     */
-    public static void cancel(Module owner) {
-        PENDING.remove(owner);
     }
 
     /**

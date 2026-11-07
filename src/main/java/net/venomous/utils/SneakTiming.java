@@ -3,8 +3,8 @@ package net.venomous.utils;
 /**
  * How long {@code v-scaffold} holds a crouch at a bridge edge.
  *
- * <p>Free of Minecraft types so it unit-tests on a plain JVM, in the same spirit as {@link AimEase},
- * {@link ClickTiming} and {@link ScaffoldCadence}.</p>
+ * <p>Free of Minecraft types so it unit-tests on a plain JVM, in the same spirit as
+ * {@link ScaffoldCadence}.</p>
  *
  * <h2>Why a hold is needed at all</h2>
  *

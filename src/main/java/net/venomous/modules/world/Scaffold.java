@@ -37,9 +37,7 @@ import net.venomous.utils.SneakRepress;
 
 public class Scaffold extends Module {
     private final SettingGroup sgGeneral = this.settings.getDefaultGroup();
-    private final SettingGroup sgAnticheat = this.settings.createGroup("Anticheat");
     private final SettingGroup sgGrim = this.settings.createGroup("Grim");
-    private final SettingGroup sgBridge = this.settings.createGroup("Bridge Assist");
     private final SettingGroup sgTower = this.settings.createGroup("Tower");
 
     private final Setting<Scaffold.Technique> technique = this.sgGeneral.add(
@@ -335,13 +333,6 @@ public class Scaffold extends Module {
         this.targetY = -1;
     }
 
-    private boolean isBridgeMode() {
-        return this.technique.get() == Scaffold.Technique.AutoSneak
-            || this.technique.get() == Scaffold.Technique.BridgeMacro
-            || this.technique.get() == Scaffold.Technique.VapeBridge
-           ;
-    }
-
     /** Per-technique placement cadence multiplier applied on top of {@code place-delay}. */
     private int techniqueDelay() {
         int base = Math.max(1, this.placeDelay.get());
@@ -466,14 +457,6 @@ public class Scaffold extends Module {
 
         double[] vel = MovementMath.velocity(this.mc.player.getYRot(), forward, strafe, 1.0);
         return new Vec3(vel[0], 0.0, vel[1]);
-    }
-
-    private double edgeDistance(Vec3 dir) {
-        double fx = this.mc.player.getX() - Math.floor(this.mc.player.getX());
-        double fz = this.mc.player.getZ() - Math.floor(this.mc.player.getZ());
-        double dx = dir.x > 0.01 ? 1.0 - fx : (dir.x < -0.01 ? fx : 1.0);
-        double dz = dir.z > 0.01 ? 1.0 - fz : (dir.z < -0.01 ? fz : 1.0);
-        return Math.min(dx, dz);
     }
 
     /**
@@ -658,12 +641,6 @@ public class Scaffold extends Module {
             Rotations.serverYaw, Rotations.serverPitch, this.lastServerYaw, this.lastServerPitch,
             support.getX(), support.getY(), support.getZ(),
             support.getX() + 1.0D, support.getY() + 1.0D, support.getZ() + 1.0D);
-    }
-
-
-    /** Threshold with per-evaluation variance, so the crouch is not metronomic. */
-    private double jittered(double base) {
-        return base * (0.82 + this.random.nextDouble() * 0.36);
     }
 
     private static float wrapDegrees(float angle) {
