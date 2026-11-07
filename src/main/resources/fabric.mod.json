@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "venomous",
+  "version": "${version}",
+  "name": "Venomous",
+  "description": "A Meteor Client addon for Minecraft 26.3.",
+  "license": "GPL-3.0-or-later",
+  "authors": [
+    "International Duck Incorporated"
+  ],
+  "contact": {
+    "sources": "https://gitlab.com/international-duck-incorporated/Venomous"
+  },
+  "icon": "assets/venomous/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "meteor": [
+      "net.venomous.VenomousAddon"
+    ]
+  },
+  "mixins": [
+    "venomous.mixins.json"
+  ],
+  "custom": {
+    "meteor-client:color": "95,210,80",
+    "modmenu": {
+      "parent": {
+        "id": "meteor-client"
+      }
+    }
+  },
+  "depends": {
+    "java": ">=${jdk_version}",
+    "minecraft": "${minecraft_version}",
+    "meteor-client": "*"
+  }
+}
