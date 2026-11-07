@@ -295,7 +295,6 @@ public class Scaffold extends Module {
     private float stagedPitch = 0.0F;
     private long stagedAtMs = 0L;
     private Scaffold.Technique lastTechnique = null;
-    private Vec3 bridgeHeading = Vec3.ZERO;
     private final Random random = new Random();
 
     public Scaffold() {
@@ -313,7 +312,6 @@ public class Scaffold extends Module {
         this.managedSneak = false;
         this.previousSneakDown = false;
         this.lastTechnique = null;
-        this.bridgeHeading = Vec3.ZERO;
         this.targetY = this.mc.player != null ? (int)Math.floor(this.mc.player.getY() - 1.0) : -1;
     }
 
@@ -329,7 +327,6 @@ public class Scaffold extends Module {
         this.stagedAtMs = 0L;
         this.smoothedPitch = Float.NaN;
         this.lastTechnique = null;
-        this.bridgeHeading = Vec3.ZERO;
         this.targetY = -1;
     }
 
@@ -351,7 +348,6 @@ public class Scaffold extends Module {
         Scaffold.Technique selected = this.technique.get();
         if (selected != this.lastTechnique) {
             this.releaseManagedSneak();
-            this.bridgeHeading = Vec3.ZERO;
             this.nextPlaceAtMs = 0L;
             this.lastTechnique = selected;
         }
@@ -969,7 +965,7 @@ public class Scaffold extends Module {
         // The yaw the server is told this tick is the camera's own. The pitch is not the
         // camera's - it is the held aim - and the pitch is what the staged action is still
         // waiting on; the yaw is what the walk has to agree with, and the walk follows the camera.
-        PreRotate.followCameraYaw(this, this.mc.player.getYRot(), pitch);
+        PreRotate.followCameraYaw(this.mc.player.getYRot(), pitch);
     }
 
     /**

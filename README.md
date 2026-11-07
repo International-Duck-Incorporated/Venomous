@@ -10,7 +10,7 @@ A Meteor Client addon for Minecraft 26.3.
 
 ## Status
 
-Reboot. The foundation is the [meteor-addon-template](https://github.com/MeteorDevelopment/meteor-addon-template) 26.3 scaffold, with the Venomous branding carried over. Modules come later.
+Reboot. The foundation is the [meteor-addon-template](https://github.com/MeteorDevelopment/meteor-addon-template) 26.3 scaffold, with the Venomous branding carried over. Scaffold is the first module ported from `old`; more follow.
 
 The pre-reboot source (Minecraft 26.2) lives on the [`old`](https://gitlab.com/international-duck-incorporated/Venomous/-/tree/old) branch and is not updated anymore.
 

@@ -147,12 +147,11 @@ public final class PreRotate {
      *       only stops the server's idea of the yaw from outliving the mouse that moved it.</li>
      * </ul>
      *
-     * @param owner     identity of the caller, as for every staging call here
      * @param cameraYaw the player's own yaw, read this tick
      * @param pitch     the pitch to hold - the caller's staged aim, with its wobble
      */
-    public static void followCameraYaw(Module owner, double cameraYaw, double pitch) {
-        // Priority 10 is what the rotateThen overloads hand to Meteor, so a refresh can never
+    public static void followCameraYaw(double cameraYaw, double pitch) {
+        // Priority 10 is what rotateThenOnPitch hands to Meteor, so a refresh can never
         // outrank - or be outranked by - the caller's own staging within the same tick.
         Rotations.rotate(cameraYaw, pitch, 10, null);
     }
