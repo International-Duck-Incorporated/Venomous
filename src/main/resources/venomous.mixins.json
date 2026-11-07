@@ -3,9 +3,7 @@
   "minVersion": "0.8",
   "package": "net.venomous.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": [
-    "ExampleMixin"
-  ],
+  "client": [],
   "injectors": {
     "defaultRequire": 1
   }
