@@ -5,6 +5,7 @@ import meteordevelopment.meteorclient.addons.GithubRepo;
 import meteordevelopment.meteorclient.addons.MeteorAddon;
 import meteordevelopment.meteorclient.systems.modules.Category;
 import meteordevelopment.meteorclient.systems.modules.Modules;
+import net.venomous.modules.combat.MaceAura;
 import net.venomous.modules.combat.MaceKill;
 import net.venomous.modules.world.Scaffold;
 import org.slf4j.Logger;
@@ -20,6 +21,7 @@ public class VenomousAddon extends MeteorAddon {
         // Modules
         Modules.get().add(new Scaffold());
         Modules.get().add(new MaceKill());
+        Modules.get().add(new MaceAura());
     }
 
     @Override
