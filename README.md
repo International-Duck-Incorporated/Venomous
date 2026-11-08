@@ -18,6 +18,7 @@ Meteor Client addon with anticheat-bypass modules for Minecraft 26.3.
 | Aimbot | `aimbot` | Moves the real camera towards a target in capped, grid-snapped steps: prediction, jitter, and aim-while-fighting gates |
 | BowAimbot | `bow-aimbot` | Server-side bow/crossbow aim while drawing or charged; the camera stays yours, vanilla fires the shot |
 | RodAimbot | `rod-aimbot` | Intercepts the rod cast, stages a grid-snapped server rotation, and fires the cast on the movement packet's PRE phase |
+| TriggerBot | `trigger-bot` | Attacks whatever the crosshair sits on, at full charge, on a randomized delay; the ray dies on walls |
 | AssertDominance | `assert-dominance` | Circles a target entity: smooth orbit, random teleports around it, or orbit through real movement physics |
 
 Everything lives under the Venomous category.
@@ -40,7 +41,7 @@ The jar lands in `build/libs/`. Drop it in your `mods` folder next to the `meteo
 
 ## Changelog
 
-**RB-0.0.1** (the reboot drop: seven modules ported from `old` and re-verified against 26.3)
+**RB-0.0.1** (the reboot drop: eight modules ported from `old` and re-verified against 26.3)
 
 ## History
 
