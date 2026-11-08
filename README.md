@@ -1,18 +1,23 @@
 # Venomous
 
-A Meteor Client addon for Minecraft 26.3.
+Meteor Client addon with anticheat-bypass modules for Minecraft 26.3.
 
 <p align="center">
   <img src="https://img.shields.io/badge/Minecraft-26.3-3C8527?logo=minecraft&logoColor=white" alt="Minecraft 26.3">
   <img src="https://img.shields.io/badge/Java-25-orange?logo=openjdk&logoColor=white" alt="Java 25">
-  <img src="https://img.shields.io/badge/status-WIP-yellow" alt="Work in progress">
+  <img src="https://img.shields.io/badge/version-RB--0.0.1-green" alt="RB-0.0.1">
 </p>
 
-## Status
+## Modules
 
-Reboot. The foundation is the [meteor-addon-template](https://github.com/MeteorDevelopment/meteor-addon-template) 26.3 scaffold, with the Venomous branding carried over. Scaffold is the first module ported from `old`; more follow.
+| Module | Name | What it does |
+| --- | --- | --- |
+| Scaffold | `v-scaffold` | Grim/NCP-safe bridging: server-side pitch only (the yaw stays the camera's own), ray-gated placement on the movement packet's PRE phase, wall-clock cadence with the AntiCheat-Addition 238ms floor, managed edge sneak |
+| MaceKill | `mace-kill` | Launches you above the target and slams down with the mace, or spoofs the fall with position packets (FakeFall) |
+| MaceAura | `mace-aura` | Nearest-target mace aura with built-in nofall |
+| AssertDominance | `assert-dominance` | Circles a target entity: smooth orbit, random teleports around it, or orbit through real movement physics |
 
-The pre-reboot source (Minecraft 26.2) lives on the [`old`](https://gitlab.com/international-duck-incorporated/Venomous/-/tree/old) branch and is not updated anymore.
+Everything lives under the Venomous category.
 
 ## Requirements
 
@@ -26,7 +31,11 @@ The pre-reboot source (Minecraft 26.2) lives on the [`old`](https://gitlab.com/i
 ./gradlew build
 ```
 
-On Windows use `gradlew.bat`. The jar lands in `build/libs/`; put it in your `mods` folder next to Meteor Client.
+The jar lands in `build/libs/`. Drop it in your `mods` folder next to meteor.
+
+## History
+
+This is the reboot line, versioned `RB-x.y.z`. The pre-reboot source (Minecraft 26.2) lives on the [`old`](https://gitlab.com/international-duck-incorporated/Venomous/-/tree/old) branch and is frozen; modules are ported over from it one by one, cleaned up and re-verified against 26.3.
 
 ## License
 
