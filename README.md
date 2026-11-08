@@ -14,9 +14,7 @@ Meteor Client addon with anticheat-bypass modules for Minecraft 26.3.
 | --- | --- | --- |
 | Scaffold | `v-scaffold` | Grim/NCP-safe bridging: server-side pitch only (the yaw stays the camera's own), ray-gated placement on the movement packet's PRE phase, wall-clock cadence with the AntiCheat-Addition 238ms floor, managed edge sneak |
 | MaceKill | `mace-kill` | Three ways to land the mace: Slam launches you above the target, FakeFall spoofs the fall with position packets, Aura hits the nearest target on a delay with built-in nofall |
-| Aimbot | `aimbot` | Moves the real camera towards a target in capped, grid-snapped steps: prediction, jitter, and aim-while-fighting gates |
-| BowAimbot | `bow-aimbot` | Server-side bow/crossbow aim while drawing or charged; the camera stays yours, vanilla fires the shot |
-| RodAimbot | `rod-aimbot` | Intercepts the rod cast, stages a grid-snapped server rotation, and fires the cast on the movement packet's PRE phase |
+| Aimbot | `aimbot` | Three aims in one: Camera moves the real view in capped, grid-snapped steps with prediction and jitter, Bow spoofs the server rotation while drawing or charged, Rod intercepts the cast and fires it from a landed rotation on the movement packet's PRE phase |
 | TriggerBot | `trigger-bot` | Attacks whatever the crosshair sits on, at full charge, on a randomized delay; the ray dies on walls |
 | AssertDominance | `assert-dominance` | Circles a target entity: smooth orbit, random teleports around it, or orbit through real movement physics |
 
@@ -40,7 +38,7 @@ The jar lands in `build/libs/`. Drop it in your `mods` folder next to the `meteo
 
 ## Changelog
 
-**RB-0.0.1** (the reboot drop: seven modules ported from `old` and re-verified against 26.3)
+**RB-0.0.1** (the reboot drop: seven modules ported from `old` and re-verified against 26.3, since merged down to five)
 
 ## History
 
