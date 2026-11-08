@@ -1,5 +1,6 @@
 package net.venomous.modules.combat;
 
+import java.util.Random;
 import meteordevelopment.meteorclient.events.world.TickEvent.Pre;
 import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.settings.DoubleSetting;
@@ -28,7 +29,7 @@ public class TriggerBot extends Module {
 
     private final Setting<Double> radius = this.sgGeneral.add(new DoubleSetting.Builder()
         .name("radius")
-        .description("How far the crosshair ray reaches, in blocks.")
+        .description("How far the crosshair ray reaches, in blocks. Values above ~3.5 can flag Reach on Grim.")
         .defaultValue(3.0)
         .sliderMax(10.0)
         .build());
@@ -47,7 +48,7 @@ public class TriggerBot extends Module {
 
     private final Setting<Boolean> ignoreNPCs = this.sgTarget.add(new BoolSetting.Builder()
         .name("ignore-npcs")
-        .description("Attempt to ignore NPCs based on entity UUID.")
+        .description("Attempt to ignore NPCs based on entity UUID. Only works on servers that give NPCs the nil UUID.")
         .defaultValue(true)
         .build());
 
@@ -77,7 +78,7 @@ public class TriggerBot extends Module {
 
     private final Setting<Integer> attackDelayMin = this.sgBehavior.add(new IntSetting.Builder()
         .name("attack-delay-min")
-        .description("Minimum delay between attacks in milliseconds.")
+        .description("Minimum delay between attacks in milliseconds, counted from the moment the weapon comes up fully charged.")
         .defaultValue(50)
         .sliderMax(1000)
         .build());
@@ -90,7 +91,8 @@ public class TriggerBot extends Module {
         .build());
 
     //state
-    private long lastAttackMs;
+    private final Random random = new Random();
+    private long chargedAtMs;
     private long nextDelayMs;
     private Entity lastHit;
 
@@ -100,7 +102,7 @@ public class TriggerBot extends Module {
 
     @Override
     public void onActivate() {
-        this.lastAttackMs = 0;
+        this.chargedAtMs = 0L;
         this.nextDelayMs = this.randomDelay();
         this.lastHit = null;
     }
@@ -108,23 +110,36 @@ public class TriggerBot extends Module {
     @Override
     public void onDeactivate() {
         this.lastHit = null;
-        this.lastAttackMs = 0;
+        this.chargedAtMs = 0L;
     }
 
     @EventHandler
     private void onTick(Pre event) {
-        if (this.mc.player == null || this.mc.level == null) return;
-
-        if (this.triggerOnClick.get() && !this.mc.options.keyAttack.isDown()) {
+        if (this.mc.player == null || this.mc.level == null || this.mc.gameMode == null
+            || this.mc.player.isDeadOrDying() || this.mc.player.isSpectator()) {
             this.lastHit = null;
             return;
         }
 
+        if (this.triggerOnClick.get() && !this.mc.options.keyAttack.isDown()) {
+            this.lastHit = null;
+            // window restarts on the re-click, a rhythmic clicker gets no free first hit
+            this.chargedAtMs = 0L;
+            return;
+        }
+
         long now = System.currentTimeMillis();
-        if (now - this.lastAttackMs < this.nextDelayMs) return;
 
         // full charge only, slap damage ig
-        if (this.mc.player.getAttackStrengthScale(1.0F) < 1.0F) return;
+        if (this.mc.player.getAttackStrengthScale(1.0F) < 1.0F) {
+            this.chargedAtMs = 0L;
+            return;
+        }
+
+        // the delay sits on top of the charge, not inside it. counted from the tick the weapon
+        // came up charged, otherwise the charge gate swallows the randomizer whole
+        if (this.chargedAtMs == 0L) this.chargedAtMs = now;
+        if (now - this.chargedAtMs < this.nextDelayMs) return;
 
         Entity ent = CrosshairScanner.raycastEntities(this.mc.player, this.mc.level, this.radius.get());
         if (ent == null) {
@@ -132,12 +147,17 @@ public class TriggerBot extends Module {
             return;
         }
 
-        if (!this.validTarget(ent)) return;
+        if (!this.validTarget(ent)) {
+            this.lastHit = null;
+            return;
+        }
 
         this.lastHit = ent;
+        // vanilla 26.3 order straight from Minecraft.startAttack, gameMode.attack sends the
+        // attack packet and resets the charge, then the arm swings and the punch packet follows
         this.mc.gameMode.attack(this.mc.player, ent);
         SwingMode.Both.attackSwing(InteractionHand.MAIN_HAND);
-        this.lastAttackMs = now;
+        this.chargedAtMs = 0L;
         this.nextDelayMs = this.randomDelay();
     }
 
@@ -176,7 +196,7 @@ public class TriggerBot extends Module {
     private long randomDelay() {
         int min = this.attackDelayMin.get();
         int max = Math.max(this.attackDelayMax.get(), min);
-        return min + (long) (Math.random() * (max - min + 1));
+        return min + (long) (this.random.nextDouble() * (max - min + 1));
     }
 
     @Override
