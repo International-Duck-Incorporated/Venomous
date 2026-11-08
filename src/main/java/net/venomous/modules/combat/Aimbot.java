@@ -30,9 +30,8 @@ import net.venomous.utils.RotationGcd;
 // moves the real camera towards a target in capped, grid-snapped steps. server sees what the
 // player sees, silent aim is bow-aimbot's job
 public class Aimbot extends Module {
-    // drop compensation numbers. 3.0 is full charge, half charge idk
-    private static final double ARROW_SPEED = 3.0;
-    private static final double ARROW_GRAVITY = 0.05;
+    // arrows drag 0.99 per tick, so the flight takes about 5% longer than the no-drag math says
+    private static final double DRAG_FACTOR = 1.05;
 
     //settings
     private final SettingGroup sgGeneral = this.settings.getDefaultGroup();
@@ -79,10 +78,10 @@ public class Aimbot extends Module {
 
     private final Setting<Double> speed = this.sgHumanlike.add(new DoubleSetting.Builder()
         .name("speed")
-        .description("Aim speed in degrees per tick.")
-        .defaultValue(30.0)
-        .range(1.0, 360.0)
-        .sliderMax(360.0)
+        .description("Aim speed in degrees per tick. Flicks peak around 40, tracking sustains far less.")
+        .defaultValue(12.0)
+        .range(2.0, 60.0)
+        .sliderMax(60.0)
         .build());
 
     private final Setting<Boolean> predict = this.sgHumanlike.add(new BoolSetting.Builder()
@@ -129,22 +128,26 @@ public class Aimbot extends Module {
 
     @EventHandler
     private void onTick(Pre event) {
-        if (this.mc.player == null || this.mc.level == null) return;
+        if (this.mc.player == null || this.mc.level == null || this.mc.player.isDeadOrDying()) {
+            this.target = null;
+            return;
+        }
 
         if (!this.mayAimNow()) {
             this.target = null;
             return;
         }
 
+        // cheap gates first, the raycast only runs on what survived them
         this.target = TargetUtils.get(entity -> {
             if (!entity.isAlive() || entity == this.mc.player) return false;
-            if (!PlayerUtils.isWithin(entity, this.range.get())) return false;
-            if (!this.ignoreWalls.get() && !PlayerUtils.canSeeEntity(entity)) return false;
 
             Set<EntityType<?>> whitelist = this.targetEntities.get();
             if (!whitelist.isEmpty() && !whitelist.contains(entity.getType())) return false;
+            if (entity instanceof Player player && !Friends.get().shouldAttack(player)) return false;
+            if (!PlayerUtils.isWithin(entity, this.range.get())) return false;
 
-            return !(entity instanceof Player player) || Friends.get().shouldAttack(player);
+            return this.ignoreWalls.get() || PlayerUtils.canSeeEntity(entity);
         }, SortPriority.LowestDistance);
 
         if (this.target != null) {
@@ -161,11 +164,11 @@ public class Aimbot extends Module {
         boolean attackDown = this.mc.options.keyAttack.isDown();
         if (this.clickAim.get() && !attackDown) return false;
 
-        // attack held while looking at a block is mining, not fighting. creative doesn't break
-        // anything so it doesn't count
+        // attack held while a break is in progress is mining, not fighting. isDestroying is the
+        // real signal, it works in every gamemode
         if (this.checkBlockBreak.get() && attackDown
             && this.mc.hitResult instanceof BlockHitResult
-            && !this.mc.player.hasInfiniteMaterials()) {
+            && this.mc.gameMode != null && this.mc.gameMode.isDestroying()) {
             return false;
         }
 
@@ -174,18 +177,29 @@ public class Aimbot extends Module {
 
     //aim
     private void aim(Entity target) {
-        Vec3 point = this.aimPoint(target);
-        double dx = point.x - this.mc.player.getX();
-        double dy = point.y - this.mc.player.getEyeY();
-        double dz = point.z - this.mc.player.getZ();
+        Vec3 eye = this.mc.player.getEyePosition();
+
+        // one flight-time clock for the lead and the drop both, horizontal distance drives it
+        ProjectileProfile profile = this.projectileProfile();
+        double flight = 0.0;
+        if (this.predict.get()) {
+            double toTarget = Math.hypot(target.getX() - eye.x, target.getZ() - eye.z);
+            flight = toTarget / profile.speed() * DRAG_FACTOR;
+        }
+
+        Vec3 point = this.aimPoint(target, flight);
+        double dx = point.x - eye.x;
+        double dy = point.y - eye.y;
+        double dz = point.z - eye.z;
         double horizontal = Math.sqrt(dx * dx + dz * dz);
 
         float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
         float pitch = (float) (-Math.toDegrees(Math.atan2(dy, horizontal)));
 
-        if (this.predict.get() && this.holdingProjectile()) {
-            double angle = Math.atan2(dy + 0.5 * ARROW_GRAVITY * horizontal / ARROW_SPEED, horizontal);
-            pitch = (float) Math.toDegrees(-angle);
+        if (flight > 0.0 && this.holdingProjectile()) {
+            // drop is quadratic in flight time, the old linear term undershot ~6x at 20 blocks
+            double drop = 0.5 * profile.gravity() * flight * flight;
+            pitch = (float) Math.toDegrees(-Math.atan2(dy + drop, horizontal));
         }
 
         if (this.jitter.get()) {
@@ -212,14 +226,14 @@ public class Aimbot extends Module {
         return RotationGcd.quantizeFrom(this.mouseSensitivity(), current, current + diff);
     }
 
-    private Vec3 aimPoint(Entity target) {
+    private Vec3 aimPoint(Entity target, double flight) {
         Vec3 pos = target.position();
 
-        if (this.predict.get()) {
-            // flight time at arrow speed, lead that far along the target's current motion
-            double ticks = this.mc.player.distanceTo(target) / ARROW_SPEED;
-            Vec3 motion = target.getDeltaMovement();
-            pos = pos.add(motion.x * ticks, motion.y * ticks, motion.z * ticks);
+        if (flight > 0.0) {
+            // lead by relative motion, the arrow inherits the player's velocity at launch, so a
+            // matched sprint needs no lead at all
+            Vec3 motion = target.getDeltaMovement().subtract(this.mc.player.getDeltaMovement());
+            pos = pos.add(motion.x * flight, motion.y * flight, motion.z * flight);
         }
 
         double height = switch (this.aimTarget.get()) {
@@ -234,6 +248,17 @@ public class Aimbot extends Module {
     private boolean holdingProjectile() {
         Item item = this.mc.player.getMainHandItem().getItem();
         return item == Items.BOW || item == Items.CROSSBOW || item == Items.TRIDENT;
+    }
+
+    private record ProjectileProfile(double speed, double gravity) {
+    }
+
+    // full charge numbers, half charge idk. the trident pair is a guess, measure it if it matters
+    private ProjectileProfile projectileProfile() {
+        Item item = this.mc.player.getMainHandItem().getItem();
+        if (item == Items.CROSSBOW) return new ProjectileProfile(3.15, 0.05);
+        if (item == Items.TRIDENT) return new ProjectileProfile(2.5, 0.02);
+        return new ProjectileProfile(3.0, 0.05);
     }
 
     private double mouseSensitivity() {
