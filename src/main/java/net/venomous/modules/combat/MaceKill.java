@@ -2,6 +2,9 @@ package net.venomous.modules.combat;
 
 import java.util.Set;
 import meteordevelopment.meteorclient.events.entity.player.AttackEntityEvent;
+import meteordevelopment.meteorclient.events.packets.PacketEvent;
+import meteordevelopment.meteorclient.mixin.ServerboundMovePlayerPacketAccessor;
+import meteordevelopment.meteorclient.mixininterface.IServerboundMovePlayerPacket;
 import meteordevelopment.meteorclient.events.render.Render3DEvent;
 import meteordevelopment.meteorclient.events.world.TickEvent.Pre;
 import meteordevelopment.meteorclient.settings.BoolSetting;
@@ -13,6 +16,8 @@ import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.systems.friends.Friends;
 import meteordevelopment.meteorclient.systems.modules.Module;
+import meteordevelopment.meteorclient.systems.modules.Modules;
+import meteordevelopment.meteorclient.systems.modules.movement.Flight;
 import meteordevelopment.meteorclient.utils.player.SwingMode;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.network.protocol.game.ServerboundAttackPacket;
@@ -55,7 +60,7 @@ public class MaceKill extends Module {
     private final Setting<MaceKill.Mode> mode = this.sgGeneral.add(
         new EnumSetting.Builder<MaceKill.Mode>()
             .name("mode")
-            .description("Slam launches you above the target, FakeFall spoofs the fall with packets, Aura hits the nearest target on a delay.")
+            .description("Slam launches you above the target, FakeFall spoofs the fall, Aura attacks on a delay, Burst tries three rising fake falls.")
             .defaultValue(MaceKill.Mode.Slam)
             .build()
     );
@@ -252,7 +257,7 @@ public class MaceKill extends Module {
     private final Setting<Integer> delay = this.sgAura.add(
         new IntSetting.Builder()
             .name("delay")
-            .description("Ticks between attacks.")
+            .description("Ticks between attacks. Short delays can produce partially charged hits.")
             .defaultValue(10)
             .range(1, 20)
             .sliderMax(20)
@@ -263,7 +268,7 @@ public class MaceKill extends Module {
     private final Setting<Boolean> noFall = this.sgAura.add(
         new BoolSetting.Builder()
             .name("no-fall")
-            .description("Spoof the ground while falling so the drop deals no damage.")
+            .description("Spoof outgoing ground state while falling. May reduce mace smash damage and flag anticheat.")
             .defaultValue(true)
             .visible(() -> this.mode.get() == MaceKill.Mode.Aura)
             .build()
@@ -272,11 +277,9 @@ public class MaceKill extends Module {
     // rate limit on the fake-fall packet pair: under fast clicking or an aura this would flood
     private static final long FAKE_FALL_COOLDOWN_MS = 250L;
 
-    // no-fall-plus's default trigger, a normal jump stays under it
-    private static final float NOFALL_TRIGGER = 2.5F;
-
     //state
     private Phase phase = Phase.IDLE;
+    private Mode lastMode;
     private LivingEntity killTarget;
     private Vec3 aboveTargetPos;
     private boolean hasAttacked;
@@ -286,6 +289,9 @@ public class MaceKill extends Module {
     private int phaseTicks;
     private long lastFakeFallAtMs;
     private boolean rotatedThisTick;
+    private LivingEntity burstTarget;
+    private int burstStep;
+    private int burstCooldown;
 
     public MaceKill() {
         super(VenomousAddon.CATEGORY, "mace-kill", "Launches you above the target and slams down with the mace, spoofs the fall with packets, or auras the nearest target with built-in nofall.");
@@ -306,7 +312,7 @@ public class MaceKill extends Module {
             this.mc.player.setDeltaMovement(Vec3.ZERO);
             this.mc.player.setSprinting(false);
             // deactivating mid-slam must not leave the fall booked
-            this.mc.player.fallDistance = 0.0F;
+            this.mc.player.resetFallDistance();
         }
 
         this.phase = Phase.IDLE;
@@ -318,7 +324,11 @@ public class MaceKill extends Module {
         this.apexY = 0.0;
         this.phaseTicks = 0;
         this.lastFakeFallAtMs = 0L;
+        this.lastMode = this.mode.get();
         this.rotatedThisTick = false;
+        this.burstTarget = null;
+        this.burstStep = 0;
+        this.burstCooldown = 0;
     }
 
     private boolean isHoldingMace() {
@@ -371,28 +381,48 @@ public class MaceKill extends Module {
         this.rotatedThisTick = false;
         if (this.mc.player == null || this.mc.level == null) return;
 
+        if (this.lastMode != this.mode.get()) {
+            this.auraTicks = 0;
+            this.lastFakeFallAtMs = 0L;
+            this.lastMode = this.mode.get();
+        }
+
         if (this.mode.get() != Mode.Slam && this.phase != Phase.IDLE) this.resetState();
+        if (this.mode.get() != Mode.Burst) {
+            this.burstTarget = null;
+            this.burstStep = 0;
+            this.burstCooldown = 0;
+        }
 
         switch (this.mode.get()) {
             case Slam -> this.tickSlam();
             // fakefall does its work in onAttackEntity
             case FakeFall -> { }
             case Aura -> this.tickAura();
+            case Burst -> this.tickBurst();
         }
+    }
+
+    // meteor nofall packet mode changes the outgoing movement instead of sending a late status
+    @EventHandler
+    private void onSendPacket(PacketEvent.Send event) {
+        if (this.mode.get() != Mode.Aura || !this.noFall.get() || this.mc.player == null) return;
+        if (this.mc.player.isDeadOrDying() || this.mc.player.isSpectator()
+            || this.mc.player.getAbilities().instabuild) return;
+        if (!(event.packet instanceof ServerboundMovePlayerPacket packet)) return;
+        if (((IServerboundMovePlayerPacket) packet).meteor$getTag() == 1337) return;
+        if (!Modules.get().isActive(Flight.class)) {
+            if (this.mc.player.isFallFlying() || this.mc.player.getDeltaMovement().y > -0.5) return;
+        }
+        ((ServerboundMovePlayerPacketAccessor) packet).meteor$setOnGround(true);
     }
 
     //aura
     // the boring mode, nothing launches. nearest thing in range gets hit every delay ticks
     private void tickAura() {
-        if (this.mc.player.connection == null) return;
+        if (this.mc.player.connection == null || this.mc.player.isDeadOrDying() || this.mc.player.isSpectator()) return;
 
-        // nofall runs before the mace gate, the drop protection is wanted whatever the hand holds
-        if (this.noFall.get() && this.mc.player.fallDistance >= NOFALL_TRIGGER) {
-            this.mc.player.connection.send(new ServerboundMovePlayerPacket.StatusOnly(true,
-                this.mc.player.horizontalCollision));
-            this.mc.player.fallDistance = 0.0F;
-        }
-
+        if (this.mc.gui.screen() != null) return;
         if (this.onlyMace.get() && !this.isHoldingMace()) return;
 
         this.auraTicks++;
@@ -421,8 +451,69 @@ public class MaceKill extends Module {
         }
     }
 
+    // experimental packet burst, server movement checks can reject the spoofed falls
+    private void tickBurst() {
+        if (this.mc.player.connection == null || this.mc.player.isDeadOrDying()
+            || this.mc.player.isSpectator() || this.mc.player.isPassenger()
+            || this.mc.gui.screen() != null || !this.isHoldingMace() || !this.mc.player.onGround()) {
+            this.burstTarget = null;
+            this.burstStep = 0;
+            return;
+        }
+
+        if (this.burstCooldown > 0) {
+            this.burstCooldown--;
+            return;
+        }
+
+        if (this.burstTarget == null) {
+            double range = 3.0;
+            double bestDistance = range * range;
+            for (LivingEntity candidate : this.mc.level.getEntitiesOfClass(LivingEntity.class,
+                this.mc.player.getBoundingBox().inflate(range))) {
+                if (!candidate.isAlive() || !this.isValidTarget(candidate) || !this.canSeeTarget(candidate)) continue;
+                double distance = candidate.distanceToSqr(this.mc.player);
+                if (distance <= bestDistance) {
+                    bestDistance = distance;
+                    this.burstTarget = candidate;
+                }
+            }
+            if (this.burstTarget == null) return;
+        }
+
+        if (!this.burstTarget.isAlive() || !this.isValidTarget(this.burstTarget)
+            || this.burstTarget.distanceToSqr(this.mc.player) > 9.0 || !this.canSeeTarget(this.burstTarget)) {
+            this.burstTarget = null;
+            this.burstStep = 0;
+            this.burstCooldown = 10;
+            return;
+        }
+
+        int height = 3 + this.burstStep * 3;
+        if (!this.isColumnClear(this.mc.player.getBoundingBox(), height)) {
+            this.burstTarget = null;
+            this.burstStep = 0;
+            this.burstCooldown = 10;
+            return;
+        }
+
+        FakeFallPackets.sendFakeFall(this.mc.player, height);
+        this.executeAttack(this.burstTarget);
+        this.burstStep++;
+        if (this.burstStep == 3) {
+            this.burstTarget = null;
+            this.burstStep = 0;
+            this.burstCooldown = 10;
+        }
+    }
+
     //slam
     private void tickSlam() {
+        if (this.mc.player.isDeadOrDying() || this.mc.player.isSpectator()) {
+            if (this.phase != Phase.IDLE) this.resetState();
+            return;
+        }
+
         // mounting mid-slam must not leave the velocity and phase stale
         if (this.mc.player.isPassenger()) {
             if (this.phase != Phase.IDLE) this.resetState();
@@ -467,6 +558,8 @@ public class MaceKill extends Module {
         this.apexY = this.mc.player.getY();
         this.phaseTicks = 0;
         this.phase = Phase.LAUNCHING_UP;
+        this.rotateToTarget(this.killTarget);
+        this.rotatedThisTick = true;
     }
 
     private void tickLaunching() {
@@ -530,10 +623,12 @@ public class MaceKill extends Module {
         if (this.mode.get() != Mode.Slam) return;
         if (this.phase == Phase.IDLE) return;
         if (this.mc.player == null || this.mc.level == null) return;
+        if (this.mc.player.isDeadOrDying() || this.mc.player.isSpectator()) return;
         if (!this.isHoldingMace() || this.killTarget == null || !this.killTarget.isAlive()) return;
         if (this.rotatedThisTick) return;
 
         this.rotateToTarget(this.killTarget);
+        this.rotatedThisTick = true;
     }
 
     private void startSlam() {
@@ -709,7 +804,8 @@ public class MaceKill extends Module {
     public enum Mode {
         Slam,
         FakeFall,
-        Aura
+        Aura,
+        Burst
     }
 
     public enum TargetListMode {
