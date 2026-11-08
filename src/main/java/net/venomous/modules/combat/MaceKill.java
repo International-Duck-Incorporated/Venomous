@@ -32,11 +32,15 @@ import net.venomous.VenomousAddon;
 import net.venomous.utils.CombatContext;
 import net.venomous.utils.CombatContext.TargetPriority;
 import net.venomous.utils.FakeFallPackets;
+import net.venomous.utils.RotationGcd;
 import net.venomous.utils.SafeLanding;
 import net.venomous.utils.SlamTrajectory;
 
 // mace smash damage scales with fall distance, so the module manufactures one: slam launches you
-// above the target and drops you on it, fakefall spoofs the fall with two position packets instead
+// above the target and drops you on it, fakefall spoofs the fall with two position packets instead.
+// neither mode is invisible by design: slam writes velocity no input produces and fakefall sends
+// positions through the world - on grim the mechanism itself is the flag. the safety logic here
+// protects the player (no launch-point yanks, no packet flood, no fall damage on disable), not the profile
 public class MaceKill extends Module {
     //settings
     private final SettingGroup sgGeneral = this.settings.createGroup("General");
@@ -92,7 +96,7 @@ public class MaceKill extends Module {
         new DoubleSetting.Builder()
             .name("max-range")
             .description("Target range in blocks.")
-            .defaultValue(256.0)
+            .defaultValue(64.0)
             .min(0.0)
             .sliderMax(512.0)
             .build()
@@ -221,14 +225,19 @@ public class MaceKill extends Module {
             .build()
     );
 
+    // rate limit on the fake-fall packet pair: under fast clicking or an aura this would flood
+    private static final long FAKE_FALL_COOLDOWN_MS = 250L;
+
     //state
     private Phase phase = Phase.IDLE;
     private LivingEntity killTarget;
     private Vec3 aboveTargetPos;
     private boolean hasAttacked;
     private int attackCooldown;
-    private Vec3 previousPos;
+    private double apexY;
     private int phaseTicks;
+    private long lastFakeFallAtMs;
+    private boolean rotatedThisTick;
 
     public MaceKill() {
         super(VenomousAddon.CATEGORY, "mace-kill", "Launches you above the target and slams down with the mace, or spoofs the fall with packets.");
@@ -248,6 +257,8 @@ public class MaceKill extends Module {
         if (this.phase != Phase.IDLE && this.mc.player != null) {
             this.mc.player.setDeltaMovement(Vec3.ZERO);
             this.mc.player.setSprinting(false);
+            // deactivating mid-slam must not leave the fall booked
+            this.mc.player.fallDistance = 0.0F;
         }
 
         this.phase = Phase.IDLE;
@@ -255,8 +266,10 @@ public class MaceKill extends Module {
         this.aboveTargetPos = null;
         this.hasAttacked = false;
         this.attackCooldown = 0;
-        this.previousPos = null;
+        this.apexY = 0.0;
         this.phaseTicks = 0;
+        this.lastFakeFallAtMs = 0L;
+        this.rotatedThisTick = false;
     }
 
     private boolean isHoldingMace() {
@@ -270,34 +283,57 @@ public class MaceKill extends Module {
         if (this.mc.player == null || this.mc.level == null || this.mc.player.connection == null) return;
         if (!this.isHoldingMace()) return;
         if (this.fakeFallOnlyOnGround.get() && !this.mc.player.onGround()) return;
+        // no spoof on attacks the module wouldn't target, and no flood under fast clicking
+        if (!this.isValidTarget(event.entity)) return;
+
+        long now = nowMs();
+        if (now - this.lastFakeFallAtMs < FAKE_FALL_COOLDOWN_MS) return;
 
         int height = this.determineFakeFallHeight();
         if (height <= 0) return;
 
         FakeFallPackets.sendFakeFall(this.mc.player, height);
+        this.lastFakeFallAtMs = now;
     }
 
-    // biggest spoof height that isn't inside blocks
+    // biggest spoof height whose whole column is clear: a claimed fall through a block is exactly
+    // what packet-path validation flags
     private int determineFakeFallHeight() {
+        if (this.mc.player == null || this.mc.level == null) return 0;
+
         AABB box = this.mc.player.getBoundingBox();
         for (int i = this.fakeFallHeight.get(); i >= 1; i--) {
-            if (this.mc.level.noBlockCollision(this.mc.player, box.move(0.0, i, 0.0))) {
-                return i;
-            }
+            if (this.isColumnClear(box, i)) return i;
         }
 
         return 0;
     }
 
+    private boolean isColumnClear(AABB base, int height) {
+        for (int dy = 1; dy <= height; dy++) {
+            if (!this.mc.level.noBlockCollision(this.mc.player, base.move(0.0, dy, 0.0))) return false;
+        }
+
+        return true;
+    }
+
     //slam
     @EventHandler
     private void onTick(Pre event) {
+        this.rotatedThisTick = false;
+
         if (this.mode.get() != Mode.Slam) {
             if (this.phase != Phase.IDLE) this.resetState();
             return;
         }
 
-        if (this.mc.player == null || this.mc.level == null || this.mc.player.isPassenger()) return;
+        if (this.mc.player == null || this.mc.level == null) return;
+
+        // mounting mid-slam must not leave the velocity and phase stale
+        if (this.mc.player.isPassenger()) {
+            if (this.phase != Phase.IDLE) this.resetState();
+            return;
+        }
 
         if (!this.isHoldingMace()) {
             this.resetState();
@@ -334,7 +370,7 @@ public class MaceKill extends Module {
         }
 
         this.hasAttacked = false;
-        this.previousPos = this.mc.player.position();
+        this.apexY = this.mc.player.getY();
         this.phaseTicks = 0;
         this.phase = Phase.LAUNCHING_UP;
     }
@@ -346,6 +382,7 @@ public class MaceKill extends Module {
         }
 
         this.phaseTicks++;
+        this.apexY = Math.max(this.apexY, this.mc.player.getY());
         this.aboveTargetPos = SlamTrajectory.clampAboveTarget(
             this.killTarget.getBoundingBox().getCenter(), this.aboveHeight.get(), this.mc.level);
 
@@ -359,6 +396,7 @@ public class MaceKill extends Module {
         }
 
         this.rotateToTarget(this.killTarget);
+        this.rotatedThisTick = true;
         this.applyLaunchVelocity();
     }
 
@@ -370,6 +408,7 @@ public class MaceKill extends Module {
 
         this.phaseTicks++;
         this.rotateToTarget(this.killTarget);
+        this.rotatedThisTick = true;
         this.applySlamVelocity();
 
         if (!this.hasAttacked && this.shouldAttack(this.killTarget)) {
@@ -390,15 +429,17 @@ public class MaceKill extends Module {
         return this.killTarget == null || !this.killTarget.isAlive() || !this.isValidTarget(this.killTarget);
     }
 
-    // keep the crosshair on the target between ticks; writes the camera directly, the view is not
-    // yours mid-slam
+    // keeps the crosshair on the target between ticks, at most one write per tick: per-frame writes
+    // to the exact same point at 144fps are an aim-pattern signature on weak-AC checks
     @EventHandler
     private void onRender(Render3DEvent event) {
+        if (this.mode.get() != Mode.Slam) return;
+        if (this.phase == Phase.IDLE) return;
         if (this.mc.player == null || this.mc.level == null) return;
+        if (!this.isHoldingMace() || this.killTarget == null || !this.killTarget.isAlive()) return;
+        if (this.rotatedThisTick) return;
 
-        if (this.isHoldingMace() && this.killTarget != null && this.killTarget.isAlive()) {
-            this.rotateToTarget(this.killTarget);
-        }
+        this.rotateToTarget(this.killTarget);
     }
 
     private void startSlam() {
@@ -444,12 +485,15 @@ public class MaceKill extends Module {
         this.executeAttack(target);
         this.hasAttacked = true;
 
-        // client-side nudge so the landing doesn't get booked as fall damage
+        // nudge off the landing spot so the fall doesn't get booked as damage. from the current
+        // position - never from the launch point - and only ever a small move
         if (this.useOffset.get()) {
-            Vec3 base = this.previousPos != null ? this.previousPos : this.mc.player.position();
+            Vec3 base = this.mc.player.position();
             Vec3 safe = SafeLanding.applySafeOffset(base, this.offsetHorizontal.get(), this.offsetY.get(),
                 this.mc.player, this.mc.level);
-            this.mc.player.setPos(safe.x, safe.y, safe.z);
+            if (safe.distanceToSqr(base) <= 1.0) {
+                this.mc.player.setPos(safe.x, safe.y, safe.z);
+            }
         }
 
         if (this.stopOnTarget.get()) {
@@ -457,11 +501,10 @@ public class MaceKill extends Module {
             this.mc.player.setSprinting(false);
         }
 
+        // apex to hit, the actual smash height; launch-point displacement reads ~0 on a vertical slam
         if (this.chatFlush.get()) {
-            double dist = this.previousPos != null
-                ? this.previousPos.distanceTo(this.mc.player.position())
-                : this.aboveHeight.get();
-            this.info("Smashed " + target.getName().getString() + " - " + String.format("%.1f", dist) + " blocks");
+            double fall = this.apexY - this.mc.player.getY();
+            this.info("Smashed " + target.getName().getString() + " - " + String.format("%.1f", fall) + " blocks fall");
         }
 
         this.attackCooldown = 5;
@@ -520,7 +563,7 @@ public class MaceKill extends Module {
 
     private boolean isValidTarget(Entity entity) {
         if (entity == null || entity == this.mc.player) return false;
-        if (entity instanceof Player player && this.ignoreFriends.get() && Friends.get().isFriend(player)) {
+        if (entity instanceof Player player && this.ignoreFriends.get() && !Friends.get().shouldAttack(player)) {
             return false;
         }
 
@@ -532,32 +575,40 @@ public class MaceKill extends Module {
     }
 
     //aim
-    // writes the camera directly. aims at a point on the target's box that shifts with the height
-    // difference: centre when level, towards the near edge when above or below
+    // writes the camera directly. continuous aim point: centre at level, drifting towards the near
+    // edge as the height difference grows, capped at 0.4 of the box
     private void rotateToTarget(Entity target) {
         if (this.mc.player == null || target == null) return;
 
         Vec3 playerPos = this.mc.player.getEyePosition();
         AABB box = target.getBoundingBox();
-        double targetCenterY = box.getCenter().y;
-        double heightDiff = targetCenterY - playerPos.y;
+        double heightDiff = box.getCenter().y - playerPos.y;
         double boxHeight = box.maxY - box.minY;
 
-        double targetY;
-        if (Math.abs(heightDiff) < 1.0) {
-            targetY = targetCenterY;
-        } else if (heightDiff > 0.0) {
-            double offset = Math.min(heightDiff / 5.0, 0.4);
-            targetY = targetCenterY - boxHeight * offset;
-        } else {
-            double offset = Math.min(-heightDiff / 5.0, 0.4);
-            targetY = targetCenterY + boxHeight * offset;
-        }
+        double targetY = box.getCenter().y - Math.signum(heightDiff)
+            * Math.min(Math.abs(heightDiff) / 5.0, 0.4) * boxHeight;
 
         Vec3 toTarget = new Vec3(box.getCenter().x, targetY, box.getCenter().z)
             .subtract(playerPos).normalize();
-        this.mc.player.setYRot((float) Math.toDegrees(Math.atan2(-toTarget.x, toTarget.z)));
-        this.mc.player.setXRot((float) (-Math.toDegrees(Math.asin(toTarget.y))));
+
+        // onto the mouse grid: exact atan2/asin angles are a fingerprint on weak-AC aim checks
+        float yaw = RotationGcd.quantize(this.mouseSensitivity(),
+            (float) Math.toDegrees(Math.atan2(-toTarget.x, toTarget.z)));
+        float pitch = RotationGcd.quantize(this.mouseSensitivity(),
+            (float) (-Math.toDegrees(Math.asin(toTarget.y))));
+        this.mc.player.setYRot(yaw);
+        this.mc.player.setXRot(pitch);
+    }
+
+    //misc
+    // the same curve the client turns mouse counts through, 0..1
+    private double mouseSensitivity() {
+        return this.mc.options == null ? 0.0D : this.mc.options.sensitivity().get();
+    }
+
+    // wall clock; getGameTime() counts ticks, not ms
+    private static long nowMs() {
+        return System.nanoTime() / 1_000_000L;
     }
 
     // names are serialized into configs, don't rename
