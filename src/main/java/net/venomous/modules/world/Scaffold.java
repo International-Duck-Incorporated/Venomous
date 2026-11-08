@@ -174,14 +174,25 @@ public class Scaffold extends Module {
     // Simulation flags (1mm) and teleports you back (10mm). pitch is the only axis the module spends
     private static final float AIM_SMOOTH_PITCH = 0.5F;
 
-    // keeps the rotation from repeating exactly (grim AimDuplicateLook); sine not random so deltas stay smooth
+    // keeps the rotation from repeating exactly (grim AimDuplicateLook); sine not random so deltas
+    // stay smooth. rides on the output only - smoothedPitch itself stays wobble-free
     private static final float PITCH_WOBBLE = 0.08F;
+    private static final double WOBBLE_FREQ = 0.7D;
+
+    // looking up past this means tower
+    private static final float TOWER_PITCH = -75.0F;
+
+    // rotation priority for placements; PreRotate hands Meteor the same number
+    private static final int PLACE_PRIORITY = 10;
 
     // a failed placement retries soon: the cell can become placeable the moment the block arrives
     private static final long RETRY_DELAY_MS = 50L;
 
     // how long a staged aim keeps the server rotation refreshed: one jump plus its landing
     private static final long CAMERA_FOLLOW_MS = 1000L;
+
+    // shared not-found result
+    private static final FindItemResult NO_BLOCK = new FindItemResult(-1, 0);
 
     //state
     private int towerTicks = 0;
@@ -195,6 +206,9 @@ public class Scaffold extends Module {
     private long lastPlaceAtMs = 0L;
 
     private float smoothedPitch = Float.NaN;
+
+    // clamped copy of smoothedPitch without wobble; follow-camera re-wobbles from here
+    private float basePitch = Float.NaN;
 
     private boolean managedSneak = false;
     private long sneakHeldSinceMs = 0L;
@@ -225,7 +239,12 @@ public class Scaffold extends Module {
         this.managedSneak = false;
         this.previousSneakDown = false;
         this.lastTechnique = null;
-        this.targetY = this.mc.player != null ? (int)Math.floor(this.mc.player.getY() - 1.0) : -1;
+        this.lastServerYaw = 0.0F;
+        this.lastServerPitch = 0.0F;
+        this.stagedPitch = 0.0F;
+        this.smoothedPitch = Float.NaN;
+        this.basePitch = Float.NaN;
+        this.targetY = this.mc.player != null ? this.mc.player.blockPosition().getY() - 1 : -1;
     }
 
     @Override
@@ -235,6 +254,7 @@ public class Scaffold extends Module {
         this.lastPlaceAtMs = 0L;
         this.stagedAtMs = 0L;
         this.smoothedPitch = Float.NaN;
+        this.basePitch = Float.NaN;
         this.lastTechnique = null;
         this.targetY = -1;
     }
@@ -259,13 +279,17 @@ public class Scaffold extends Module {
         if (selected != this.lastTechnique) {
             this.releaseManagedSneak();
             this.nextPlaceAtMs = 0L;
+            // new profile, new aim
+            this.stagedAtMs = 0L;
+            this.smoothedPitch = Float.NaN;
+            this.basePitch = Float.NaN;
             this.lastTechnique = selected;
         }
 
         // hold the row level while airborne: following the jump key builds a column, the row stops
         // growing and you walk off the end of it. climbing a ledge still works, the level follows on landing
         if (this.targetY == -1 || this.mc.player.onGround() || !this.sameY.get()) {
-            this.targetY = (int)Math.floor(this.mc.player.getY() - 1.0);
+            this.targetY = this.mc.player.blockPosition().getY() - 1;
         }
 
         if (selected == Scaffold.Technique.GrimScaffold) {
@@ -278,10 +302,18 @@ public class Scaffold extends Module {
     }
 
     private void tickStandardMode() {
-        if (!this.findBlock().found()) return;
+        FindItemResult block = this.findBlock();
+        if (!block.found()) {
+            // no block this tick: don't leave the crouch latched or the server rotation stale
+            this.releaseManagedSneak();
+            this.followCamera();
+            return;
+        }
 
-        if (this.tower.get() && this.mc.player.getXRot() < -75.0F) {
-            this.doTower();
+        if (this.tower.get() && this.mc.player.getXRot() < TOWER_PITCH) {
+            // crouch must be off before jumping
+            this.releaseManagedSneak();
+            this.doTower(block);
             return;
         }
 
@@ -296,16 +328,17 @@ public class Scaffold extends Module {
         this.updateManagedSneak(this.autoSneak.get() && this.isOverEdge());
 
         if (this.rotate.get()) {
-            this.aimAndPlace(placePos);
+            this.aimAndPlace(placePos, block);
         } else {
-            this.place(placePos);
+            this.place(placePos, block);
         }
     }
 
     // grim profile: same path, no tower
     private void tickGrim() {
+        FindItemResult block = this.findBlock();
         BlockPos target = this.getPlacePos();
-        if (target == null || !this.findBlock().found()) {
+        if (target == null || !block.found()) {
             this.releaseManagedSneak();
             this.followCamera();
             return;
@@ -314,9 +347,9 @@ public class Scaffold extends Module {
         this.updateManagedSneak(this.autoSneak.get() && this.isOverEdge());
 
         if (!this.rotate.get()) {
-            this.place(target);
+            this.place(target, block);
         } else {
-            this.aimAndPlace(target);
+            this.aimAndPlace(target, block);
         }
     }
 
@@ -334,7 +367,7 @@ public class Scaffold extends Module {
     //aim
     // aims at pos without moving the camera; the placement defers to the movement packet's PRE
     // phase and only goes out once the server rotation actually reaches the block
-    private void aimAndPlace(BlockPos pos) {
+    private void aimAndPlace(BlockPos pos, FindItemResult block) {
         // a free cell with no support face is not a target: clicking it is grim's AirLiquidPlace
         Direction side = BlockUtils.getPlaceSide(pos);
         if (side == null || !BlockUtils.canPlace(pos)) {
@@ -342,10 +375,11 @@ public class Scaffold extends Module {
             return;
         }
 
-        // the block the placement clicks; grim's RotationPlace ray-traces against this one
+        // the block the placement clicks; grim's RotationPlace ray-traces against this one. the
+        // side is fetched once and passed on: a second getPlaceSide could resolve a different face
         BlockPos support = pos.relative(side);
 
-        float[] face = this.aimRotation(pos);
+        float[] face = this.aimRotation(pos, side);
 
         this.lastServerYaw = Rotations.serverYaw;
         this.lastServerPitch = Rotations.serverPitch;
@@ -361,40 +395,36 @@ public class Scaffold extends Module {
         // action is discarded after 5 ticks
         PreRotate.rotateThenOnPitch(this, face[0], this.stagedPitch, () -> {
             if (this.rayReachesSupport(support)) {
-                this.place(pos);
+                this.place(pos, block);
             }
         });
     }
 
-    // the rotation the server is told: the camera's own yaw + a pitch aimed at the face centre
-    private float[] aimRotation(BlockPos pos) {
+    // the rotation the server is told: the camera's own yaw + a pitch aimed at the face centre.
+    // side comes validated from aimAndPlace
+    private float[] aimRotation(BlockPos pos, Direction side) {
         Vec3 eyes = this.mc.player.getEyePosition();
 
-        // side is null mid-jump and when the bridge is first extended; aimPoint falls back to block centre
-        Direction side = BlockUtils.getPlaceSide(pos);
-        double[] normal = side == null ? null : new double[] {
-            side.getStepX(), side.getStepY(), side.getStepZ()
-        };
-
+        double[] normal = { side.getStepX(), side.getStepY(), side.getStepZ() };
         double[] point = ScaffoldAim.aimPoint(pos.getX(), pos.getY(), pos.getZ(), normal, 0.5);
         float pitch = ScaffoldAim.pitchToPoint(eyes.x, eyes.y, eyes.z, point[0], point[1], point[2]);
-
-        // the yaw is the player's own, exactly as the camera has it
-        float yaw = this.mc.player.getYRot();
 
         // NaN test, not ==: NaN is never equal to itself. while a hold is active the chase rests
         // (see AimHold); a staged placement turns the hold off because then the pitch has to work
         if (Float.isNaN(this.smoothedPitch)) {
             this.smoothedPitch = pitch;
         } else if (!this.holdsPitch()) {
-            this.smoothedPitch = this.smoothedPitch
-                + (pitch - this.smoothedPitch) * AIM_SMOOTH_PITCH;
+            this.smoothedPitch += (pitch - this.smoothedPitch) * AIM_SMOOTH_PITCH;
         }
 
-        this.smoothedPitch = clamp(this.smoothedPitch
-            + PITCH_WOBBLE * (float) Math.sin(this.scaffoldCount * 0.7D), -90.0F, 90.0F);
+        this.basePitch = clamp(this.smoothedPitch, -90.0F, 90.0F);
 
-        return new float[] {yaw, this.smoothedPitch};
+        // wobble rides on the output only, never back into the ema
+        float out = clamp(this.basePitch + PITCH_WOBBLE * (float) Math.sin(this.scaffoldCount * WOBBLE_FREQ),
+            -90.0F, 90.0F);
+
+        // the yaw is the player's own, exactly as the camera has it
+        return new float[] {this.mc.player.getYRot(), out};
     }
 
     // the same question grim's RotationPlace asks, at the moment it asks it. an angle tolerance
@@ -418,10 +448,13 @@ public class Scaffold extends Module {
         if (!this.rotate.get()) return;
         if (!PreRotate.hasPending(this) && nowMs() - this.stagedAtMs > CAMERA_FOLLOW_MS) return;
 
-        float pitch = clamp(this.stagedPitch
-            + PITCH_WOBBLE * (float) Math.sin(this.scaffoldCount * 0.7D), -90.0F, 90.0F);
+        // one wobble on the clean base pitch: stagedPitch already carries the aim's wobble,
+        // adding it there again would double the amplitude
+        float base = Float.isNaN(this.basePitch) ? this.stagedPitch : this.basePitch;
+        float pitch = clamp(base + PITCH_WOBBLE * (float) Math.sin(this.scaffoldCount * WOBBLE_FREQ),
+            -90.0F, 90.0F);
 
-        // wobble rides along so the held rotation never repeats exactly, then onto the mouse grid
+        // onto the mouse grid so the held rotation steps legally and never repeats exactly
         pitch = RotationGcd.quantizeFrom(this.mouseSensitivity(), Rotations.serverPitch, pitch);
 
         PreRotate.followCameraYaw(this.mc.player.getYRot(), pitch);
@@ -431,8 +464,8 @@ public class Scaffold extends Module {
     // only the cell underfoot. a sideways candidate means clicking a side face the eye is not on
     // the outward side of: grim's PositionPlace ("placed against a hidden face"), 11 in one log
     private BlockPos getPlacePos() {
-        int y = this.blockY();
-        BlockPos below = BlockPos.containing(this.mc.player.getX(), y, this.mc.player.getZ());
+        BlockPos feet = this.mc.player.blockPosition();
+        BlockPos below = new BlockPos(feet.getX(), this.blockY(), feet.getZ());
         return this.isSupported(below) ? below : null;
     }
 
@@ -444,13 +477,19 @@ public class Scaffold extends Module {
     }
 
     private int blockY() {
-        return this.targetY != -1 ? this.targetY : (int)Math.floor(this.mc.player.getY() - 1.0);
+        return this.targetY != -1 ? this.targetY : this.mc.player.blockPosition().getY() - 1;
     }
 
-    private void doTower() {
-        BlockPos below = BlockPos.containing(this.mc.player.getX(), this.mc.player.getY() - 1.0, this.mc.player.getZ());
+    private void doTower(FindItemResult block) {
+        BlockPos below = this.mc.player.blockPosition().below();
+
         if (this.mc.level.getBlockState(below).isAir()) {
-            this.place(below);
+            if (!this.place(below, block)) {
+                // don't advance the cadence on a failed placement, and don't jump over a cell
+                // that never got filled
+                this.towerTicks = 0;
+                return;
+            }
         }
 
         this.towerTicks++;
@@ -462,8 +501,8 @@ public class Scaffold extends Module {
     // places without touching rotation. BlockUtils.place with rotate=true runs its callback on
     // POST, after the movement packet: "attacking/placing on POST" per AntiCheat-Addition.
     // rotate-and-place always goes through aimAndPlace, which defers to PRE
-    private boolean place(BlockPos pos) {
-        if (this.mc.player == null || this.mc.level == null) {
+    private boolean place(BlockPos pos, FindItemResult block) {
+        if (this.mc.player == null || this.mc.level == null || !block.found()) {
             return false;
         }
 
@@ -472,16 +511,11 @@ public class Scaffold extends Module {
             return false;
         }
 
-        FindItemResult block = this.findBlock();
-        if (!block.found()) {
-            return false;
-        }
-
         int delay = this.techniqueDelay();
         double gap = ScaffoldCadence.delayMillis(delay, this.random.nextInt(ScaffoldCadence.CADENCE_JITTER_MS + 1));
 
         if (this.isSupported(pos)) {
-            if (BlockUtils.place(pos, block, false, 10, this.swing.get(), true)) {
+            if (BlockUtils.place(pos, block, false, PLACE_PRIORITY, this.swing.get(), true)) {
                 this.nextPlaceAtMs = now + (long) gap;
                 // crouch and aim timing measure from the placement that left, not from the attempt
                 this.lastPlaceAtMs = now;
@@ -508,7 +542,7 @@ public class Scaffold extends Module {
     // before every place, and grim's PacketOrderE flags a HELD_ITEM_CHANGE inside a live action
     private FindItemResult findBlock() {
         if (!this.pitchAllowsPlacing()) {
-            return new FindItemResult(-1, 0);
+            return NO_BLOCK;
         }
 
         ItemStack held = this.mc.player.getMainHandItem();
@@ -518,7 +552,7 @@ public class Scaffold extends Module {
         }
 
         if (!this.autoBlockSwitch.get()) {
-            return InvUtils.findInHotbar(item -> false);
+            return NO_BLOCK;
         }
 
         if (this.technique.get() == Scaffold.Technique.GrimScaffold && this.grimUseScaffolding.get()
@@ -593,9 +627,7 @@ public class Scaffold extends Module {
     //misc
     // the same curve the client turns mouse counts through, 0..1
     private double mouseSensitivity() {
-        return this.mc.options == null
-            ? 0.0D
-            : ((Double) this.mc.options.sensitivity().get()).doubleValue();
+        return this.mc.options == null ? 0.0D : this.mc.options.sensitivity().get();
     }
 
     // wall clock; getGameTime() counts ticks, not ms
@@ -604,7 +636,7 @@ public class Scaffold extends Module {
     }
 
     private boolean isOverEdge() {
-        return this.mc.level.getBlockState(BlockPos.containing(this.mc.player.getX(), this.mc.player.getY() - 1.0, this.mc.player.getZ())).isAir();
+        return this.mc.level.getBlockState(this.mc.player.blockPosition().below()).isAir();
     }
 
     private static float clamp(float value, float min, float max) {
