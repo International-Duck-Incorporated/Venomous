@@ -1,7 +1,7 @@
 package net.venomous.modules.movement;
 
+import java.util.Random;
 import java.util.Set;
-import java.util.concurrent.ThreadLocalRandom;
 import meteordevelopment.meteorclient.events.world.TickEvent.Pre;
 import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.settings.DoubleSetting;
@@ -16,11 +16,14 @@ import meteordevelopment.meteorclient.utils.entity.SortPriority;
 import meteordevelopment.meteorclient.utils.entity.TargetUtils;
 import meteordevelopment.meteorclient.utils.player.PlayerUtils;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Pos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.venomous.VenomousAddon;
 
 // circles the target: orbit teleports you around it every tick, random hops you to points near it,
@@ -51,7 +54,7 @@ public class AssertDominance extends Module {
     private final Setting<Double> speed = this.sgGeneral.add(
         new DoubleSetting.Builder()
             .name("speed")
-            .description("Orbit speed per tick.")
+            .description("Orbit speed per tick. Orbit reads it as radians, Velocity as blocks of tangential movement, and sprinting is about 0.28 blocks a tick.")
             .defaultValue(0.1)
             .range(0.01, 3.0)
             .sliderMax(2.0)
@@ -78,14 +81,6 @@ public class AssertDominance extends Module {
             .range(0.0, 6.0)
             .sliderMax(3.0)
             .visible(() -> this.mode.get() == AssertDominance.Mode.Random)
-            .build()
-    );
-
-    private final Setting<Boolean> sendPackets = this.sgGeneral.add(
-        new BoolSetting.Builder()
-            .name("send-packets")
-            .description("Send a position packet after each teleport.")
-            .defaultValue(true)
             .build()
     );
 
@@ -131,7 +126,17 @@ public class AssertDominance extends Module {
             .build()
     );
 
+    private final Setting<Boolean> requireLos = this.sgTargeting.add(
+        new BoolSetting.Builder()
+            .name("require-los")
+            .description("Only teleport towards targets you can see. Off orbits through walls, which positional checks dislike.")
+            .defaultValue(true)
+            .visible(() -> this.mode.get() != AssertDominance.Mode.Velocity)
+            .build()
+    );
+
     //state
+    private final Random random = new Random();
     private double angle;
     private int ticks;
 
@@ -167,7 +172,7 @@ public class AssertDominance extends Module {
 
         switch (this.mode.get()) {
             case Orbit -> {
-                this.angle += speed;
+                this.angle = (this.angle + speed) % (Math.PI * 2);
                 x = target.getX() + Math.cos(this.angle) * radius;
                 y = target.getY();
                 z = target.getZ() + Math.sin(this.angle) * radius;
@@ -181,12 +186,11 @@ public class AssertDominance extends Module {
                 if (++this.ticks < delay) return;
                 this.ticks = 0;
 
-                ThreadLocalRandom random = ThreadLocalRandom.current();
-                double a = random.nextDouble(0.0, Math.PI * 2);
-                double dist = randomDistance(random, radius);
+                double a = this.random.nextDouble(0.0, Math.PI * 2);
+                double dist = randomDistance(this.random, radius);
                 double yMax = sanitize(this.randomY.get(), 0.0, 0.0, 6.0);
                 x = target.getX() + Math.cos(a) * dist;
-                y = target.getY() + (yMax <= 0.0 ? 0.0 : random.nextDouble(-yMax, yMax));
+                y = target.getY() + (yMax <= 0.0 ? 0.0 : this.random.nextDouble(-yMax, yMax));
                 z = target.getZ() + Math.sin(a) * dist;
             }
             default -> {
@@ -194,11 +198,13 @@ public class AssertDominance extends Module {
             }
         }
 
+        // unsafe spots just get skipped, the orbit tries the next point next tick
+        if (!this.isSafeDestination(x, y, z)) return;
+
+        // no packet here, vanilla's own position sync fires next tick because setPos moved us past its threshold and a manual send would double it
         this.mc.player.setPos(x, y, z);
-        if (this.sendPackets.get() && this.mc.getConnection() != null) {
-            this.mc.getConnection().send(new Pos(x, y, z, this.mc.player.onGround(),
-                this.mc.player.horizontalCollision));
-        }
+        this.mc.player.setDeltaMovement(Vec3.ZERO);
+        this.mc.player.resetFallDistance();
     }
 
     // the orbit through real physics: tangential speed, plus a radial correction that holds the
@@ -228,7 +234,24 @@ public class AssertDominance extends Module {
 
         double vy = Math.max(-0.3, Math.min(0.3, (target.getY() - this.mc.player.getY()) * 0.3));
 
+        // sprint boost fights the set velocity on the next tick, and module driven movement is not a fall
+        this.mc.player.setSprinting(false);
         this.mc.player.setDeltaMovement(vx, vy, vz);
+        this.mc.player.resetFallDistance();
+    }
+
+    // teleport destinations get checked before use, orbiting into a wall or a lava pool is on nobody's bucket list
+    private boolean isSafeDestination(double x, double y, double z) {
+        AABB box = this.mc.player.getBoundingBox()
+            .move(x - this.mc.player.getX(), y - this.mc.player.getY(), z - this.mc.player.getZ());
+        if (!this.mc.level.noBlockCollision(this.mc.player, box)) return false;
+
+        // noBlockCollision ignores fluids, so the lava check is separate
+        for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(box.minX, box.minY, box.minZ), BlockPos.containing(box.maxX, box.maxY, box.maxZ))) {
+            if (this.mc.level.getFluidState(pos).is(FluidTags.LAVA)) return false;
+        }
+
+        return true;
     }
 
     private boolean isGoodTarget(Entity entity) {
@@ -237,6 +260,9 @@ public class AssertDominance extends Module {
 
         double range = this.range.get();
         if (range > 0.0 && !PlayerUtils.isWithin(entity, range)) return false;
+
+        // velocity moves through the world so walls stop it honestly, only the teleport modes need sight
+        if (this.requireLos.get() && this.mode.get() != AssertDominance.Mode.Velocity && !PlayerUtils.canSeeEntity(entity)) return false;
 
         if (entity instanceof Player player) {
             if (player.isSpectator()) return false;
@@ -248,8 +274,8 @@ public class AssertDominance extends Module {
         return true;
     }
 
-    // never teleport right on top of the target: 0.75 floor on the ring
-    private static double randomDistance(ThreadLocalRandom random, double radius) {
+    // the ring floor is 0.75 when the radius allows it, below that the radius itself wins and you can land inside the target's hitbox
+    private static double randomDistance(Random random, double radius) {
         double floor = 0.75;
         return radius <= floor ? Math.max(0.0, radius) : random.nextDouble(floor, radius);
     }
