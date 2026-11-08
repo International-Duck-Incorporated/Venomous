@@ -16,6 +16,7 @@ import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.utils.player.SwingMode;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.network.protocol.game.ServerboundAttackPacket;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -36,22 +37,25 @@ import net.venomous.utils.RotationGcd;
 import net.venomous.utils.SafeLanding;
 import net.venomous.utils.SlamTrajectory;
 
-// mace smash damage scales with fall distance, so the module manufactures one: slam launches you
-// above the target and drops you on it, fakefall spoofs the fall with two position packets instead.
-// neither mode is invisible by design: slam writes velocity no input produces and fakefall sends
-// positions through the world - on grim the mechanism itself is the flag. the safety logic here
-// protects the player (no launch-point yanks, no packet flood, no fall damage on disable), not the profile
+// mace smash damage scales with fall distance, so the module manufactures one. slam launches you
+// above the target and drops you on it, fakefall spoofs the fall with two position packets
+// instead, aura skips the theatre and hits the nearest thing on a delay.
+// no mode is invisible by design. slam writes velocity no input produces, fakefall sends positions
+// through the world, aura's ground spoof is a status packet no real fall earned. on grim the
+// mechanism itself is the flag. the safety logic here protects the player (no launch-point yanks,
+// no packet flood, no fall damage on disable), not the profile
 public class MaceKill extends Module {
     //settings
     private final SettingGroup sgGeneral = this.settings.createGroup("General");
     private final SettingGroup sgTarget = this.settings.createGroup("Targeting");
     private final SettingGroup sgVelocity = this.settings.createGroup("Velocity");
     private final SettingGroup sgSafety = this.settings.createGroup("Safety");
+    private final SettingGroup sgAura = this.settings.createGroup("Aura");
 
     private final Setting<MaceKill.Mode> mode = this.sgGeneral.add(
         new EnumSetting.Builder<MaceKill.Mode>()
             .name("mode")
-            .description("Slam launches you above the target, FakeFall spoofs the fall with packets.")
+            .description("Slam launches you above the target, FakeFall spoofs the fall with packets, Aura hits the nearest target on a delay.")
             .defaultValue(MaceKill.Mode.Slam)
             .build()
     );
@@ -225,8 +229,51 @@ public class MaceKill extends Module {
             .build()
     );
 
+    private final Setting<Double> auraRange = this.sgAura.add(
+        new DoubleSetting.Builder()
+            .name("range")
+            .description("Attack range in blocks.")
+            .defaultValue(4.5)
+            .range(1.0, 6.0)
+            .sliderMax(6.0)
+            .visible(() -> this.mode.get() == MaceKill.Mode.Aura)
+            .build()
+    );
+
+    private final Setting<Boolean> onlyMace = this.sgAura.add(
+        new BoolSetting.Builder()
+            .name("only-mace")
+            .description("Only attack while holding a mace.")
+            .defaultValue(true)
+            .visible(() -> this.mode.get() == MaceKill.Mode.Aura)
+            .build()
+    );
+
+    private final Setting<Integer> delay = this.sgAura.add(
+        new IntSetting.Builder()
+            .name("delay")
+            .description("Ticks between attacks.")
+            .defaultValue(10)
+            .range(1, 20)
+            .sliderMax(20)
+            .visible(() -> this.mode.get() == MaceKill.Mode.Aura)
+            .build()
+    );
+
+    private final Setting<Boolean> noFall = this.sgAura.add(
+        new BoolSetting.Builder()
+            .name("no-fall")
+            .description("Spoof the ground while falling so the drop deals no damage.")
+            .defaultValue(true)
+            .visible(() -> this.mode.get() == MaceKill.Mode.Aura)
+            .build()
+    );
+
     // rate limit on the fake-fall packet pair: under fast clicking or an aura this would flood
     private static final long FAKE_FALL_COOLDOWN_MS = 250L;
+
+    // no-fall-plus's default trigger, a normal jump stays under it
+    private static final float NOFALL_TRIGGER = 2.5F;
 
     //state
     private Phase phase = Phase.IDLE;
@@ -234,13 +281,14 @@ public class MaceKill extends Module {
     private Vec3 aboveTargetPos;
     private boolean hasAttacked;
     private int attackCooldown;
+    private int auraTicks;
     private double apexY;
     private int phaseTicks;
     private long lastFakeFallAtMs;
     private boolean rotatedThisTick;
 
     public MaceKill() {
-        super(VenomousAddon.CATEGORY, "mace-kill", "Launches you above the target and slams down with the mace, or spoofs the fall with packets.");
+        super(VenomousAddon.CATEGORY, "mace-kill", "Launches you above the target and slams down with the mace, spoofs the fall with packets, or auras the nearest target with built-in nofall.");
     }
 
     @Override
@@ -266,6 +314,7 @@ public class MaceKill extends Module {
         this.aboveTargetPos = null;
         this.hasAttacked = false;
         this.attackCooldown = 0;
+        this.auraTicks = 0;
         this.apexY = 0.0;
         this.phaseTicks = 0;
         this.lastFakeFallAtMs = 0L;
@@ -317,18 +366,63 @@ public class MaceKill extends Module {
         return true;
     }
 
-    //slam
     @EventHandler
     private void onTick(Pre event) {
         this.rotatedThisTick = false;
-
-        if (this.mode.get() != Mode.Slam) {
-            if (this.phase != Phase.IDLE) this.resetState();
-            return;
-        }
-
         if (this.mc.player == null || this.mc.level == null) return;
 
+        if (this.mode.get() != Mode.Slam && this.phase != Phase.IDLE) this.resetState();
+
+        switch (this.mode.get()) {
+            case Slam -> this.tickSlam();
+            // fakefall does its work in onAttackEntity
+            case FakeFall -> { }
+            case Aura -> this.tickAura();
+        }
+    }
+
+    //aura
+    // the boring mode, nothing launches. nearest thing in range gets hit every delay ticks
+    private void tickAura() {
+        if (this.mc.player.connection == null) return;
+
+        // nofall runs before the mace gate, the drop protection is wanted whatever the hand holds
+        if (this.noFall.get() && this.mc.player.fallDistance >= NOFALL_TRIGGER) {
+            this.mc.player.connection.send(new ServerboundMovePlayerPacket.StatusOnly(true,
+                this.mc.player.horizontalCollision));
+            this.mc.player.fallDistance = 0.0F;
+        }
+
+        if (this.onlyMace.get() && !this.isHoldingMace()) return;
+
+        this.auraTicks++;
+        if (this.auraTicks < this.delay.get()) return;
+        this.auraTicks = 0;
+
+        LivingEntity best = null;
+        double bestDistSq = Double.MAX_VALUE;
+        double rangeSq = this.auraRange.get() * this.auraRange.get();
+
+        for (LivingEntity e : this.mc.level.getEntitiesOfClass(LivingEntity.class,
+            this.mc.player.getBoundingBox().inflate(this.auraRange.get()))) {
+            if (e == this.mc.player || e.isRemoved() || e.isDeadOrDying()) continue;
+            // the old aura hit friends and blacklisted types alike, this one does not
+            if (!this.isValidTarget(e)) continue;
+
+            double dSq = e.distanceToSqr(this.mc.player);
+            if (dSq < bestDistSq && dSq <= rangeSq) {
+                bestDistSq = dSq;
+                best = e;
+            }
+        }
+
+        if (best != null) {
+            this.executeAttack(best);
+        }
+    }
+
+    //slam
+    private void tickSlam() {
         // mounting mid-slam must not leave the velocity and phase stale
         if (this.mc.player.isPassenger()) {
             if (this.phase != Phase.IDLE) this.resetState();
@@ -614,7 +708,8 @@ public class MaceKill extends Module {
     // names are serialized into configs, don't rename
     public enum Mode {
         Slam,
-        FakeFall
+        FakeFall,
+        Aura
     }
 
     public enum TargetListMode {
