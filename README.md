@@ -1,4 +1,4 @@
-# Venomous
+# Venomous RB-0.0.1
 
 Meteor Client addon with anticheat-bypass modules for Minecraft 26.3.
 
@@ -15,9 +15,14 @@ Meteor Client addon with anticheat-bypass modules for Minecraft 26.3.
 | Scaffold | `v-scaffold` | Grim/NCP-safe bridging: server-side pitch only (the yaw stays the camera's own), ray-gated placement on the movement packet's PRE phase, wall-clock cadence with the AntiCheat-Addition 238ms floor, managed edge sneak |
 | MaceKill | `mace-kill` | Launches you above the target and slams down with the mace, or spoofs the fall with position packets (FakeFall) |
 | MaceAura | `mace-aura` | Nearest-target mace aura with built-in nofall |
+| Aimbot | `aimbot` | Moves the real camera towards a target in capped, grid-snapped steps: prediction, jitter, and aim-while-fighting gates |
+| BowAimbot | `bow-aimbot` | Server-side bow/crossbow aim while drawing or charged; the camera stays yours, vanilla fires the shot |
+| RodAimbot | `rod-aimbot` | Intercepts the rod cast, stages a grid-snapped server rotation, and fires the cast on the movement packet's PRE phase |
 | AssertDominance | `assert-dominance` | Circles a target entity: smooth orbit, random teleports around it, or orbit through real movement physics |
 
 Everything lives under the Venomous category.
+
+None of these modules are invisible. On Grim the mechanisms themselves are the flag (velocity writes, positions through the world, rotations no mouse produced), so the safety logic protects the player, not the profile.
 
 ## Requirements
 
@@ -31,7 +36,11 @@ Everything lives under the Venomous category.
 ./gradlew build
 ```
 
-The jar lands in `build/libs/`. Drop it in your `mods` folder next to meteor.
+The jar lands in `build/libs/`. Drop it in your `mods` folder next to the `meteor` jar.
+
+## Changelog
+
+**RB-0.0.1** (the reboot drop: seven modules ported from `old` and re-verified against 26.3)
 
 ## History
 

@@ -5,8 +5,11 @@ import meteordevelopment.meteorclient.addons.GithubRepo;
 import meteordevelopment.meteorclient.addons.MeteorAddon;
 import meteordevelopment.meteorclient.systems.modules.Category;
 import meteordevelopment.meteorclient.systems.modules.Modules;
+import net.venomous.modules.combat.Aimbot;
+import net.venomous.modules.combat.BowAimbot;
 import net.venomous.modules.combat.MaceAura;
 import net.venomous.modules.combat.MaceKill;
+import net.venomous.modules.combat.RodAimbot;
 import net.venomous.modules.movement.AssertDominance;
 import net.venomous.modules.world.Scaffold;
 import org.slf4j.Logger;
@@ -23,6 +26,9 @@ public class VenomousAddon extends MeteorAddon {
         Modules.get().add(new Scaffold());
         Modules.get().add(new MaceKill());
         Modules.get().add(new MaceAura());
+        Modules.get().add(new Aimbot());
+        Modules.get().add(new BowAimbot());
+        Modules.get().add(new RodAimbot());
         Modules.get().add(new AssertDominance());
     }
 

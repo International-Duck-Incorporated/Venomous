@@ -19,12 +19,6 @@ public final class RotationGcd {
         return f * f * f * 1.2;
     }
 
-    // snaps onto the grid measured from what the server already holds: checks validate the step
-    // between consecutive rotations, not the absolute angle, and the server's rotation is rarely a
-    // grid multiple itself.
-    // a real step that rounds to zero becomes one whole grid step in that direction - the smallest
-    // move a mouse can make, and a rotation that repeats exactly is its own fingerprint (grim
-    // AimDuplicateLook). a genuinely zero step stays zero
     // snaps an absolute angle onto the grid, for direct camera writes: consecutive quantized
     // angles step by whole grid units, which is what the checks see on the wire
     public static float quantize(double sensitivity, float angle) {
@@ -37,6 +31,12 @@ public final class RotationGcd {
         return (float)(Math.round(angle / gcd) * gcd);
     }
 
+    // snaps onto the grid measured from what the server already holds: checks validate the step
+    // between consecutive rotations, not the absolute angle, and the server's rotation is rarely a
+    // grid multiple itself.
+    // a real step that rounds to zero becomes one whole grid step in that direction - the smallest
+    // move a mouse can make, and a rotation that repeats exactly is its own fingerprint (grim
+    // AimDuplicateLook). a genuinely zero step stays zero
     public static float quantizeFrom(double sensitivity, float anchor, float target) {
         double gcd = factor(sensitivity);
 

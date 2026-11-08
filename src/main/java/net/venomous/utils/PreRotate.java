@@ -36,6 +36,11 @@ public final class PreRotate {
         }
     }
 
+    // both axes are the caller's own here, the action waits for yaw and pitch to land
+    public static void rotateThen(Module owner, double yaw, double pitch, Runnable action) {
+        queue(owner, owner::isActive, yaw, pitch, 10, action, true, true);
+    }
+
     // for a caller whose yaw is the player's own: that yaw moves with the mouse, so waiting for it
     // would only fire while the player happens to hold still, and the action dies after 5 ticks.
     // whether the rotation the server holds is good enough is the caller's own question - the
@@ -61,6 +66,10 @@ public final class PreRotate {
 
     public static void cancelAll() {
         PENDING.clear();
+    }
+
+    public static void cancel(Module owner) {
+        PENDING.remove(owner);
     }
 
     // a caller that must not share a tick with its own queued action (placement + sneak input)

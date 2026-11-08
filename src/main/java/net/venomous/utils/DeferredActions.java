@@ -83,6 +83,12 @@ public final class DeferredActions<A> {
         this.pending.clear();
     }
 
+    // drops one caller's entries and leaves everyone else's alone. a module consuming its own
+    // staged action must not take another module's pending one with it
+    public synchronized void remove(Object owner) {
+        this.pending.removeIf(entry -> entry.owner == owner);
+    }
+
     // removes and returns every entry whose aim has landed, in queue order; entries that never
     // land age out after maxAge drains
     public synchronized List<Pending<A>> drain(Predicate<Pending<A>> isReady, int maxAge) {
