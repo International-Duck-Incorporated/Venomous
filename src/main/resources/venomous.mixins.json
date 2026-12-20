@@ -1,6 +1,6 @@
 {
   "required": true,
   "package": "net.venomous.meteoraddon.mixin",
-  "client": ["BridgeInputMixin"],
+  "client": ["BridgeInputMixin", "VelocityMixin"],
   "injectors": { "defaultRequire": 1 }
 }

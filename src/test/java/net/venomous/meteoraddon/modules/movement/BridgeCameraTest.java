@@ -4,10 +4,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 
-import java.lang.classfile.ClassFile;
-import java.lang.classfile.instruction.InvokeInstruction;
-import java.util.Set;
-
 import static org.junit.jupiter.api.Assertions.*;
 
 class BridgeCameraTest {
@@ -55,20 +51,4 @@ class BridgeCameraTest {
         assertEquals(86f, pitch.update(83, new BridgePitch.Aim(face, 86f)));
     }
 
-    @Test void bridgeNeverChangesHeading() throws Exception {
-        var cameraWrites = Set.of("setYRot", "setRot", "turn", "lookAt", "setYHeadRot");
-        try (var bytes = getClass().getResourceAsStream("Bridge.class")) {
-            assertNotNull(bytes);
-            var bridge = ClassFile.of().parse(bytes.readAllBytes());
-            var writes = bridge.methods().stream()
-                .flatMap(method -> method.code().stream())
-                .flatMap(code -> code.elementStream())
-                .filter(InvokeInstruction.class::isInstance)
-                .map(InvokeInstruction.class::cast)
-                .map(call -> call.name().stringValue())
-                .filter(cameraWrites::contains)
-                .toList();
-            assertTrue(writes.isEmpty(), "Bridge changes heading through " + writes);
-        }
-    }
 }

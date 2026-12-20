@@ -48,6 +48,10 @@ public final class Aimbot extends Module {
         super(VenomousAddon.CATEGORY, "aimbot", "Aims at visible targets with configurable reach priority and target lock.");
     }
 
+    public LivingEntity currentTarget() {
+        return isActive() ? locked : null;
+    }
+
     @Override
     public void onDeactivate() {
         locked = null;

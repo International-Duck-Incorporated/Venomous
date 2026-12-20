@@ -12,7 +12,7 @@ import net.minecraft.world.entity.player.Player;
 
 import java.util.Set;
 
-final class CombatTargets {
+public final class CombatTargets {
     private final Setting<Set<EntityType<?>>> types;
 
     CombatTargets(SettingGroup group) {
@@ -21,7 +21,7 @@ final class CombatTargets {
             .defaultValue(EntityTypes.PLAYER).build());
     }
 
-    static boolean canAct(Minecraft mc) {
+    public static boolean canAct(Minecraft mc) {
         return mc.player != null && mc.level != null && mc.gameMode != null
             && mc.gui.screen() == null && mc.gui.overlay() == null && mc.isWindowActive() && !mc.isPaused()
             && mc.getCameraEntity() == mc.player && mc.player.isAlive()
@@ -30,11 +30,16 @@ final class CombatTargets {
     }
 
     boolean accepts(Player self, LivingEntity target) {
-        return target != self && target.level() == self.level() && types.get().contains(target.getType())
+        return types.get().contains(target.getType()) && valid(self, target, true)
+            && !target.isInvisible() && self.hasLineOfSight(target);
+    }
+
+    public static boolean valid(Player self, LivingEntity target, boolean ignoreFriends) {
+        return target != self && target.level() == self.level()
             && target.isAlive() && !target.isRemoved() && !target.isSpectator()
-            && target.isPickable() && target.isAttackable() && !target.isInvisible()
+            && target.isPickable() && target.isAttackable()
             && !target.isSleeping() && !self.isAlliedTo(target)
-            && (!(target instanceof Player player) || Friends.get().shouldAttack(player))
-            && self.hasLineOfSight(target);
+            && (!(target instanceof Player player)
+                || ((!ignoreFriends || Friends.get().shouldAttack(player)) && AntiBot.accepts(player)));
     }
 }

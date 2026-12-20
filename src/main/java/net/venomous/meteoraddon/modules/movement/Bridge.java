@@ -32,12 +32,25 @@ public final class Bridge extends Module {
     private final SettingGroup general = settings.getDefaultGroup();
     private final BridgePitch pitch = new BridgePitch();
     private final EdgeCrouch edge = new EdgeCrouch();
+    private final BridgeRetry retry = new BridgeRetry();
+    private final GodBridgeRun run = new GodBridgeRun();
+    private final GodBridgeHeading heading = new GodBridgeHeading();
     private final Setting<BridgeMode> mode = general.add(new EnumSetting.Builder<BridgeMode>()
         .name("mode").description("Standard crouches at edges. GodBridge keeps walking speed with ledge protection.")
         .defaultValue(BridgeMode.Standard).onChanged(value -> resetBridge()).build());
     private final Setting<Boolean> autoPitch = general.add(new BoolSetting.Builder()
         .name("auto-pitch").description("Aim down at the exposed support face while backing up. Release back to rearm.")
         .defaultValue(true).build());
+    private final Setting<Boolean> autoYaw = general.add(new BoolSetting.Builder()
+        .name("auto-yaw").description("Hold back alone to align the view and strafe along the nearest straight bridge direction.")
+        .defaultValue(true).visible(() -> mode.get() == BridgeMode.GodBridge).onChanged(value -> resetBridge()).build());
+    private final Setting<Boolean> jumpRhythm = general.add(new BoolSetting.Builder()
+        .name("jump-rhythm").description("Jump during aligned GodBridge runs with auto-pitch. Auto-yaw handles the strafe for you.")
+        .defaultValue(true).visible(() -> mode.get() == BridgeMode.GodBridge).build());
+    private final Setting<Integer> jumpEvery = general.add(new IntSetting.Builder()
+        .name("jump-every").description("Confirmed blocks between jumps. The first run uses at most seven.")
+        .defaultValue(8).range(6, 8).sliderRange(6, 8)
+        .visible(() -> mode.get() == BridgeMode.GodBridge && jumpRhythm.get()).build());
     private final Setting<Boolean> autoCrouch = general.add(new BoolSetting.Builder()
         .name("auto-crouch").description("Crouch at gaps and stay at the edge until the floor is supported.")
         .defaultValue(true).visible(() -> mode.get() == BridgeMode.Standard).build());
@@ -57,12 +70,40 @@ public final class Bridge extends Module {
         .name("blocks").description("Restrict building materials. Empty allows any solid, non-falling full block without a block entity.")
         .build());
 
-    private int cooldown;
-    private BlockPos lastAttempt;
-    private int retryAfter;
+    private final Setting<List<Block>> excluded = general.add(new BlockListSetting.Builder()
+        .name("block-blacklist").description("Never use these blocks, even when selected in Blocks.").build());
+    private final Setting<Integer> pitchThreshold = general.add(new IntSetting.Builder()
+        .name("pitch-threshold").description("Minimum downward pitch for placement in degrees. Zero disables the check.")
+        .defaultValue(0).range(0, 90).sliderRange(0, 90).build());
+    private final Setting<Boolean> swing = general.add(new BoolSetting.Builder()
+        .name("swing").description("Swing your hand after a successful placement.").defaultValue(true).build());
+
+    private final SettingGroup timing = settings.createGroup("Timing and recovery");
+    private final Setting<BridgeProfile> profile = timing.add(new EnumSetting.Builder<BridgeProfile>()
+        .name("profile").description("Careful slows backing and tilt. Balanced preserves normal speed. Fast turns down sooner.")
+        .defaultValue(BridgeProfile.Balanced).build());
+    private final Setting<Integer> speed = timing.add(new IntSetting.Builder()
+        .name("backing-speed").description("Percentage of backward input while bridging.")
+        .defaultValue(100).range(20, 100).sliderRange(20, 100).visible(() -> profile.get() == BridgeProfile.Custom).build());
+    private final Setting<Integer> turn = timing.add(new IntSetting.Builder()
+        .name("pitch-speed").description("Maximum vertical camera turn in degrees per tick.")
+        .defaultValue(15).range(1, 90).sliderRange(1, 45).visible(() -> profile.get() == BridgeProfile.Custom && autoPitch.get()).build());
+    private final Setting<Integer> retryDelay = timing.add(new IntSetting.Builder()
+        .name("retry-delay").description("Ticks before retrying an open gap. Repeated failures increase the wait up to one second.")
+        .defaultValue(2).range(1, 20).sliderRange(1, 10).build());
+    private final Setting<Boolean> recovery = timing.add(new BoolSetting.Builder()
+        .name("edge-recovery").description("Brake over an open gap after a failed placement. Only Standard adds crouch.")
+        .defaultValue(true).build());
+    private final Setting<Boolean> diagnostics = timing.add(new BoolSetting.Builder()
+        .name("diagnostics").description("Show placement status in module info and report blocked placements in chat.")
+        .defaultValue(false).build());
+    private String status;
+    private int reportAt;
+    private boolean braking;
+    private boolean prepared;
 
     public Bridge() {
-        super(VenomousAddon.CATEGORY, "bridge", "Back up toward an edge to aim down and place blocks while keeping your heading.");
+        super(VenomousAddon.CATEGORY, "bridge", "Back up toward an edge to aim and place blocks. GodBridge can align your yaw and strafe.");
     }
 
     @Override
@@ -76,15 +117,26 @@ public final class Bridge extends Module {
     }
 
     private void resetBridge() {
-        cooldown = 0;
-        lastAttempt = null;
+        var player = mc.player;
+        float yaw = heading.release(player == null ? Float.NaN : player.getYRot());
+        if (player != null && yaw != player.getYRot()) player.setYRot(yaw);
+        retry.reset();
+        run.reset();
+        prepared = false;
+        braking = false;
+        reportAt = 0;
+        status = null;
         pitch.reset();
         edge.reset();
     }
 
     private boolean guardEnabled() {
+        return (mode.get().guardLedge(autoCrouch.get()) || braking) && onFoot();
+    }
+
+    private boolean onFoot() {
         var player = mc.player;
-        return isActive() && mode.get().guardLedge(autoCrouch.get()) && player != null && mc.level != null
+        return isActive() && player != null && mc.level != null
             && player.isAlive() && player.onGround() && !player.isSpectator() && !player.isPassenger()
             && !player.getAbilities().flying && !player.isSwimming() && !player.isSleeping();
     }
@@ -95,11 +147,57 @@ public final class Bridge extends Module {
     }
 
     public Input guardInput(Input input) {
-        if (mode.get() == BridgeMode.GodBridge || !guardEnabled() || input.jump()) {
+        if (mode.get() == BridgeMode.GodBridge) {
+            if (autoYaw.get() && canBridge()) {
+                var player = mc.player;
+                var frame = heading.apply(input, player.getYRot(), player.getX(), player.getZ(), onFoot());
+                if (frame.yaw() != player.getYRot()) player.setYRot(frame.yaw());
+                input = frame.keys();
+            }
+            if (!prepared || !onFoot() || !GodBridgeRun.linedUp(input, mc.player.getYRot())) return input;
+            var floor = mc.player.blockPosition().below();
+            if (input.jump() || (jumpRhythm.get() && run.due(floor, jumpEvery.get()) && canJump(floor))) {
+                return run.jump(input, floor, mc.player.tickCount);
+            }
+            return input;
+        }
+        if (!guardEnabled() || input.jump()) {
             edge.reset();
             return input;
         }
-        return edge.apply(input, nearGap(), releaseDelay.get());
+        return edge.apply(input, braking || nearGap(), releaseDelay.get());
+    }
+
+    private boolean canJump(BlockPos floor) {
+        var player = mc.player;
+        if (braking || !autoPitch.get() || pitch.overridden() || delay.get() > 2 || pitchThreshold.get() > 75
+            || !validSupport(floor) || !mc.level.noBlockCollision(player, player.getBoundingBox().expandTowards(0, 1.3, 0))) return false;
+        // Leave enough blocks for the airborne crossing and landing before committing to a jump.
+        if (!autoSwitch.get()) return usable(player.getMainHandItem(), floor) && player.getMainHandItem().getCount() >= 4;
+        var supply = InvUtils.findInHotbar(stack -> usable(stack, floor));
+        return supply.found() && supply.count() >= 4;
+    }
+
+    public float backingSpeed(Input input) {
+        if (!input.backward() || input.forward() || input.jump() || !onFoot() || mc.gui.screen() != null) return 1;
+        return braking ? 0 : profile.get().speed(speed.get());
+    }
+
+    @Override
+    public String getInfoString() {
+        return diagnostics.get() ? status : null;
+    }
+
+    private void blocked(String reason) {
+        var player = mc.player;
+        if (!player.onGround() || !player.input.keyPresses.backward()
+            || !mc.level.getBlockState(player.blockPosition().below()).canBeReplaced()) return;
+        status = reason;
+        braking = recovery.get();
+        if (diagnostics.get() && player.tickCount >= reportAt) {
+            warning("Placement blocked: %s", reason);
+            reportAt = player.tickCount + 40;
+        }
     }
 
     private boolean nearGap() {
@@ -108,33 +206,56 @@ public final class Bridge extends Module {
             box -> mc.level.getBlockCollisions(player, box).iterator().hasNext());
     }
 
+    private boolean canBridge() {
+        var player = mc.player;
+        return player != null && mc.level != null && mc.gameMode != null && mc.gui.screen() == null
+            && mc.gui.overlay() == null && !mc.isPaused() && mc.isWindowActive() && player.isAlive()
+            && !player.isSpectator() && !player.isPassenger() && !player.isUsingItem() && !player.isSleeping()
+            && !player.getAbilities().flying && !player.isSwimming() && !player.isFallFlying()
+            && !mc.gameMode.isDestroying() && mc.getCameraEntity() == player
+            && !mc.options.keyUse.isDown() && !mc.options.keyAttack.isDown();
+    }
+
     @EventHandler
     private void onTick(TickEvent.Pre event) {
         var player = mc.player;
-        if (player == null || mc.level == null || mc.gameMode == null || mc.gui.screen() != null
-            || mc.gui.overlay() != null || mc.isPaused() || !mc.isWindowActive() || !player.isAlive()
-            || player.isSpectator() || player.isPassenger() || player.isUsingItem() || player.isSleeping()
-            || mc.gameMode.isDestroying() || mc.getCameraEntity() != player
-            || mc.options.keyUse.isDown() || mc.options.keyAttack.isDown()) {
-            pitch.reset();
+        prepared = false;
+        status = null;
+        if (!canBridge()) {
+            resetBridge();
             return;
         }
 
         var keys = player.input.keyPresses;
         boolean god = mode.get() == BridgeMode.GodBridge;
         boolean backing = keys.backward() && !keys.forward();
-        if (keys.jump() || !player.onGround() || player.getAbilities().flying || player.isSwimming() || player.isFallFlying()) {
+        // Keep the brake on through re-aim ticks even when crouching changes eye height.
+        braking = braking && recovery.get() && backing && onFoot() && !keys.jump()
+            && mc.level.getBlockState(player.blockPosition().below()).canBeReplaced();
+        if ((god && (!backing || !mc.options.keyDown.isDown())) || (!god && (keys.jump() || !player.onGround()))) {
+            resetBridge();
+            return;
+        }
+        BlockPos gap = run.floor(player.blockPosition(), player.onGround(), player.tickCount);
+        if (gap == null) {
             pitch.reset();
             return;
         }
-        if (god && !backing) {
-            pitch.reset();
-            return;
+        boolean airborne = !player.onGround();
+        prepared = god && !airborne;
+
+        var pending = retry.pending();
+        if (pending != null) {
+            if (mc.level.getBlockState(pending).isCollisionShapeFullBlock(mc.level, pending)) {
+                if (god) run.confirmed(pending);
+                retry.resolved();
+            } else if (!pending.closerThan(gap, 3)) retry.resolved();
+            else if (pending.equals(gap)) blocked("Gap still open");
         }
 
+        var crosshairHit = mc.hitResult;
         if (autoPitch.get() && backing) {
             float current = player.getXRot();
-            BlockPos gap = player.blockPosition().below();
             BridgePitch.Aim aim = mc.level.getBlockState(gap).canBeReplaced()
                 ? BridgePitch.find(gap, player.getEyePosition(), player.getYRot(), player.blockInteractionRange(),
                     this::validSupport)
@@ -142,57 +263,80 @@ public final class Bridge extends Module {
             boolean aligned = aim != null && mc.hitResult instanceof BlockHitResult crosshair
                 && aim.face().matches(crosshair);
             float next = current;
-            if (god && !aligned && (aim != null || (validSupport(gap) && nearGap()))) {
+            float maxTurn = profile.get().pitch(turn.get());
+            if (!aligned && aim != null) {
+                next = pitch.toward(current, aim.pitch(), maxTurn);
+            } else if (god && !airborne && aim == null && validSupport(gap) && nearGap()) {
                 var input = player.input.getMoveVector();
                 float target = BridgeMode.approachPitch(player.getEyeY() - player.getY(),
                     player.getYRot(), input.x, input.y);
-                next = pitch.toward(current, target);
-            } else if (!god && !aligned && aim != null) {
-                next = pitch.update(current, aim);
+                next = pitch.toward(current, GodBridgeRun.linedUp(keys, player.getYRot()) ? 75.5f : target, maxTurn);
             }
             if (next != current) {
                 player.setXRot(next);
-                return; // Wait for a fresh crosshair hit after the view changes.
+                status = "Aiming";
+                if (!airborne) return;
+                // A jump can cross another cell before the next rendered crosshair update.
+                crosshairHit = player.pick(player.blockInteractionRange(), 1, false);
             }
         } else {
             pitch.reset();
         }
-        if (cooldown > 0) {
-            cooldown--;
+        if (!ScaffoldGates.pitchAllows(player.getXRot(), pitchThreshold.get())) {
+            blocked("Pitch threshold");
             return;
         }
-
-        if (!(mc.hitResult instanceof BlockHitResult hit)) return;
+        if (!(crosshairHit instanceof BlockHitResult hit)) {
+            blocked("No block in sight");
+            return;
+        }
         var move = player.input.getMoveVector();
         var path = BridgePath.cells(player.getX(), player.getZ(), move.x, move.y, player.getYRot(), ahead.get());
         var face = new BridgeFace(hit.getBlockPos(), hit.getDirection());
-        BlockPos pos = face.placement(hit, player.getEyePosition(), path, player.blockPosition().getY() - 1);
-        if (pos == null || !mc.level.getBlockState(pos).canBeReplaced()) return;
-        if (pos.equals(lastAttempt) && player.tickCount < retryAfter) return;
-        if (!validSupport(face.support())) return;
-        if (!player.isWithinBlockInteractionRange(face.support(), 0)) return;
+        BlockPos pos = face.placement(hit, player.getEyePosition(), path, gap.getY());
+        if (pos == null || !mc.level.getBlockState(pos).canBeReplaced()) {
+            blocked("No exposed face on path");
+            return;
+        }
+        if (!retry.ready(pos, player.tickCount)) {
+            status = "Waiting to retry";
+            return;
+        }
+        if (!validSupport(face.support()) || !player.isWithinBlockInteractionRange(face.support(), 0)) {
+            blocked("Invalid or distant support");
+            return;
+        }
 
         InteractionHand hand = InteractionHand.MAIN_HAND;
         int slot = -1;
         if (!usable(player.getMainHandItem(), pos)) {
-            if (!autoSwitch.get()) return;
+            if (!autoSwitch.get()) {
+                blocked("No usable held block");
+                return;
+            }
             FindItemResult item = InvUtils.findInHotbar(stack -> usable(stack, pos));
-            if (!item.found()) return;
+            if (!item.found()) {
+                blocked("No usable blocks");
+                return;
+            }
             if (item.isOffhand()) hand = InteractionHand.OFF_HAND;
             else if (item.isHotbar()) slot = item.slot();
             else return;
         }
-        if (slot >= 0 && !InvUtils.swap(slot, true)) return;
+        if (slot >= 0 && (InvUtils.previousSlot != -1 || !InvUtils.swap(slot, true))) {
+            blocked("Hotbar busy");
+            return;
+        }
         try {
             var animation = player.getItemInHand(hand).getInteractAnimation();
             var result = mc.gameMode.useItemOn(player, hand, hit);
-            if (result instanceof InteractionResult.Success success
+            if (swing.get() && result instanceof InteractionResult.Success success
                 && success.swingSource() == InteractionResult.SwingSource.PREDICTED) {
                 player.swing(hand, animation, false);
             }
-            lastAttempt = pos;
-            retryAfter = player.tickCount + 5;
-            cooldown = delay.get();
+            retry.attempted(pos, player.tickCount, delay.get(), retryDelay.get());
+            if (result instanceof InteractionResult.Success) status = "Placement attempted";
+            else blocked("Placement rejected");
         } finally {
             if (slot >= 0) InvUtils.swapBack();
         }
@@ -206,7 +350,7 @@ public final class Bridge extends Module {
     private boolean usable(ItemStack stack, BlockPos pos) {
         if (stack.isEmpty() || !(stack.getItem() instanceof BlockItem item)) return false;
         Block block = item.getBlock();
-        if (block instanceof FallingBlock || (!blocks.get().isEmpty() && !blocks.get().contains(block))) return false;
+        if (block instanceof FallingBlock || !ScaffoldGates.blockAllowed(block, blocks.get(), excluded.get())) return false;
         var state = block.defaultBlockState();
         return !state.hasBlockEntity() && state.isSolidRender() && state.isCollisionShapeFullBlock(mc.level, pos);
     }
