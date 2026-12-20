@@ -1,0 +1,17 @@
+stages:
+  - build
+
+build-beta:
+  stage: build
+  image: eclipse-temurin:25-jdk
+  variables:
+    GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle"
+  script:
+    - ./gradlew --no-daemon build
+  artifacts:
+    name: "venomous-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - build/libs/*.jar
+    reports:
+      junit: build/test-results/test/TEST-*.xml
+    expire_in: 30 days
