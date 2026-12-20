@@ -41,10 +41,18 @@ final class BridgePitch {
     }
 
     float toward(float current, float target) {
+        return toward(current, target, 15);
+    }
+
+    float toward(float current, float target, float maxTurn) {
         if (!Float.isNaN(last) && current != last) overridden = true;
         if (overridden) return current;
-        last = current + Math.clamp(target - current, -15f, 15f);
+        last = current + Math.clamp(target - current, -maxTurn, maxTurn);
         return last;
+    }
+
+    boolean overridden() {
+        return overridden;
     }
 
     void reset() {
