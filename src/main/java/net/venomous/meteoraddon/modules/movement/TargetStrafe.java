@@ -32,14 +32,14 @@ public final class TargetStrafe extends Module {
         .name("speed").description("Horizontal blocks per movement step.")
         .defaultValue(.18).range(.05, .35).sliderRange(.05, .35).build());
     private final Setting<Boolean> hold = settings.getDefaultGroup().add(new BoolSetting.Builder()
-        .name("hold-attack").description("Only circle while holding attack.").defaultValue(true).build());
+        .name("hold-attack").description("Only circle while holding attack.").defaultValue(false).build());
     private int direction = 1;
     private final WorldPreview preview = new WorldPreview(settings.getDefaultGroup(), "Draw the strafe radius in blue, or red when both paths are blocked.");
     private LivingEntity circling;
     private boolean blocked;
 
     public TargetStrafe() {
-        super(VenomousAddon.CATEGORY, "target-strafe", "Circles Aimbot's target or the entity under your crosshair on safe ground.");
+        super(VenomousAddon.CATEGORY, "target-strafe", "Circles Aimbot's target or the entity under your crosshair, on the ground or in the air.");
     }
 
     @Override
@@ -67,7 +67,7 @@ public final class TargetStrafe extends Module {
             || (hold.get() && !mc.options.keyAttack.isDown())) return;
         var player = mc.player;
         var modules = Modules.get();
-        if (!player.onGround() || player.isShiftKeyDown() || player.input.keyPresses.jump()
+        if (player.isShiftKeyDown()
             || player.isInLiquid() || player.getAbilities().flying || player.isPassenger()
             || player.isFallFlying() || player.hurtTime > 0 || modules.isActive(AssertDominance.class)
             || modules.isActive(Bridge.class)) return;
@@ -93,7 +93,8 @@ public final class TargetStrafe extends Module {
         var player = mc.player;
         var body = player.getBoundingBox();
         var swept = body.expandTowards(step);
-        return mc.level.getWorldBorder().isWithinBounds(swept) && mc.level.noCollision(player, swept)
-            && !EdgeCrouch.nearGap(body.move(step), box -> mc.level.getBlockCollisions(player, box).iterator().hasNext());
+        if (!mc.level.getWorldBorder().isWithinBounds(swept) || !mc.level.noCollision(player, swept)) return false;
+        return !player.onGround()
+            || !EdgeCrouch.nearGap(body.move(step), box -> mc.level.getBlockCollisions(player, box).iterator().hasNext());
     }
 }

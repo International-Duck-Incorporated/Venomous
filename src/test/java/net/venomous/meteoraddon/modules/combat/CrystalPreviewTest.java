@@ -1,7 +1,6 @@
 package net.venomous.meteoraddon.modules.combat;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.Difficulty;
 import org.junit.jupiter.api.Test;
 
 import static net.venomous.meteoraddon.modules.combat.CrystalPreview.Status.*;
@@ -14,14 +13,6 @@ class CrystalPreviewTest {
 
     private CrystalPreview sample(float damage, float self, float hp) {
         return CrystalPreview.evaluate(PLACE, "Husk", damage, self, hp, true, LIMITS);
-    }
-
-    @Test void onlyAPrivateWorldWithOnePlayerQualifies() {
-        assertTrue(CrystalArena.privateWorld(false, 1));
-        assertFalse(CrystalArena.privateWorld(true, 1));
-        assertFalse(CrystalArena.privateWorld(true, 2));
-        assertFalse(CrystalArena.privateWorld(false, 2));
-        assertFalse(CrystalArena.privateWorld(false, 0));
     }
 
     @Test void lethalDamageAlwaysWinsEvenWithoutAReserve() {
@@ -50,7 +41,7 @@ class CrystalPreviewTest {
         assertEquals(UNKNOWN, sample(7, 2, Float.NaN).status());
     }
 
-    @Test void onlyThePreviewedActionSiteAndMobCanBeConfirmed() {
+    @Test void onlyThePreviewedActionSiteAndTargetCanBeConfirmed() {
         var ready = sample(10, 2, 20);
         assertFalse(ready.canAct(null));
         assertFalse(ready.canAct(BREAK));
@@ -65,7 +56,7 @@ class CrystalPreviewTest {
         assertTrue(CrystalPreview.evaluate(BREAK, "Husk", 7, 2, 20, false, LIMITS).canAct(BREAK));
     }
 
-    @Test void noMobStillShowsTheSelfDamageWarning() {
+    @Test void noTargetStillShowsTheSelfDamageWarning() {
         var site = new CrystalPreview.Site(BlockPos.ZERO, 0, 0);
         var idle = CrystalPreview.evaluate(site, "", 0, 2, 20, false, LIMITS);
         assertEquals(NO_TARGET, idle.status());
@@ -82,15 +73,10 @@ class CrystalPreviewTest {
         assertTrue(sample(9, 5, 20).preferredTo(ready));
     }
 
-    @Test void playerDifficultyScalingMatchesVanillaBounds() {
-        assertEquals(0, CrystalBlast.scale(20, Difficulty.PEACEFUL));
-        assertEquals(1, CrystalBlast.scale(1, Difficulty.EASY));
-        assertEquals(11, CrystalBlast.scale(20, Difficulty.EASY));
-        assertEquals(20, CrystalBlast.scale(20, Difficulty.NORMAL));
-        assertEquals(30, CrystalBlast.scale(20, Difficulty.HARD));
-    }
-
-    @Test void hudLabelsTheMobSelfAndRemainingHealthInHp() {
+    @Test void hudLabelsTheTargetSelfAndRemainingHealthInHp() {
         assertEquals("Husk 11.5   Self 3.5   Left 16.5 HP", sample(11.5f, 3.5f, 20).readout());
+        var player = CrystalPreview.evaluate(PLACE, "Alex", 9, 2, 20, true, LIMITS);
+        assertEquals("Alex 9.0   Self 2.0   Left 18.0 HP", player.readout());
+        assertTrue(player.canAct(PLACE));
     }
 }

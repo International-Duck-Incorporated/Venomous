@@ -4,16 +4,16 @@ import net.minecraft.core.BlockPos;
 
 import java.util.Locale;
 
-// Only immutable values cross from the integrated server to the HUD.
+// Immutable preview values shared by the client-side sample and tests.
 record CrystalPreview(Site site, String target, float damage, float self, float remaining, Status status) {
-    record Site(BlockPos base, int crystalId, int mobId) {
+    record Site(BlockPos base, int crystalId, int targetId) {
         boolean breaking() { return crystalId != 0; }
     }
 
     record Limits(double minimum, double maximumSelf, double reserve) {}
 
     enum Status {
-        READY("Ready"), NO_TARGET("No hostile mob"), LOW_DAMAGE("Low damage"), NO_ITEM("Hold an End Crystal"),
+        READY("Ready"), NO_TARGET("No target"), LOW_DAMAGE("Low damage"), NO_ITEM("Hold an End Crystal"),
         EXCESS("Self damage too high"), RESERVE("Low health after blast"), LETHAL("Lethal blast"), UNKNOWN("Unknown damage");
 
         final String label;
@@ -32,7 +32,7 @@ record CrystalPreview(Site site, String target, float damage, float self, float 
         else if (remaining <= 0) status = Status.LETHAL;
         else if (self > limits.maximumSelf) status = Status.EXCESS;
         else if (remaining < limits.reserve) status = Status.RESERVE;
-        else if (site.mobId == 0) status = Status.NO_TARGET;
+        else if (site.targetId == 0) status = Status.NO_TARGET;
         else if (damage < limits.minimum) status = Status.LOW_DAMAGE;
         else if (!site.breaking() && !hasCrystal) status = Status.NO_ITEM;
         else status = Status.READY;
@@ -52,7 +52,7 @@ record CrystalPreview(Site site, String target, float damage, float self, float 
 
     String readout() {
         if (status == Status.UNKNOWN) return "Damage unavailable";
-        String hit = site.mobId == 0 ? "No target" : String.format(Locale.ROOT, "%s %.1f", target, damage);
+        String hit = site.targetId == 0 ? "No target" : String.format(Locale.ROOT, "%s %.1f", target, damage);
         return String.format(Locale.ROOT, "%s   Self %.1f   Left %.1f HP", hit, self, remaining);
     }
 }

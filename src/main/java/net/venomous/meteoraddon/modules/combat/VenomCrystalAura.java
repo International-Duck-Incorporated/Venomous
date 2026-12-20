@@ -1,7 +1,6 @@
 package net.venomous.meteoraddon.modules.combat;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.logging.LogUtils;
 import meteordevelopment.meteorclient.events.game.GameLeftEvent;
 import meteordevelopment.meteorclient.events.render.Render2DEvent;
 import meteordevelopment.meteorclient.events.render.Render3DEvent;
@@ -21,16 +20,12 @@ import net.minecraft.world.phys.AABB;
 import net.venomous.meteoraddon.VenomousAddon;
 import net.venomous.meteoraddon.modules.movement.Bridge;
 
-import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-
 public final class VenomCrystalAura extends Module {
     private final Setting<Keybind> actionKey = settings.getDefaultGroup().add(new KeybindSetting.Builder()
-        .name("action-key").description("Hold to place and break crystals near hostile mobs in a private solo world.")
+        .name("action-key").description("Hold to place and break crystals near valid targets.")
         .defaultValue(Keybind.fromKey(InputConstants.KEY_V)).build());
     private final Setting<Double> minimum = settings.getDefaultGroup().add(new DoubleSetting.Builder()
-        .name("min-damage").description("Minimum estimated damage to the nearest hostile mob in HP.")
+        .name("min-damage").description("Minimum estimated damage to the nearest target in HP.")
         .defaultValue(6).range(1, 85).sliderRange(1, 30).build());
     private final Setting<Double> maximum = settings.getDefaultGroup().add(new DoubleSetting.Builder()
         .name("max-self-damage").description("Block actions that could cost more than this many HP.")
@@ -43,8 +38,6 @@ public final class VenomCrystalAura extends Module {
         .defaultValue(6).range(2, 40).sliderRange(2, 20).build());
 
     private ClientLevel world;
-    private CompletableFuture<CrystalArena.Result> pending;
-    private volatile CrystalPreview.Site requested;
     private CrystalPreview.Site displayed;
     private CrystalPreview preview;
     private String stats;
@@ -54,34 +47,27 @@ public final class VenomCrystalAura extends Module {
     private int cooldown;
 
     public VenomCrystalAura() {
-        super(VenomousAddon.CATEGORY, "venom-crystal-aura", "Preview crystal damage and hold a key to practice against mobs in solo worlds.");
+        super(VenomousAddon.CATEGORY, "venom-crystal-aura", "Preview crystal damage and hold a key to place or break crystals near players and hostile mobs.");
     }
 
     @Override public void onDeactivate() { reset(); }
     @EventHandler private void onLeave(GameLeftEvent event) { reset(); }
 
     private void reset() {
-        cancelSample();
+        clearPreview();
         world = null;
         cooldown = 0;
     }
 
-    private void cancelSample() {
-        requested = null;
-        displayed = null;
-        if (pending != null) pending.cancel(false);
-        pending = null;
+    private void clearPreview() {
         preview = null;
         stats = null;
-    }
-
-    private boolean solo() {
-        var server = mc.getSingleplayerServer();
-        return mc.isLocalServer() && server != null && !server.isPublished();
+        highlight = null;
+        displayed = null;
     }
 
     private boolean available() {
-        return solo() && CombatTargets.canAct(mc) && !mc.gui.hud.isHidden() && !mc.player.isPassenger()
+        return CombatTargets.canAct(mc) && !mc.gui.hud.isHidden() && !mc.player.isPassenger()
             && !mc.options.keyUse.isDown() && !mc.options.keyAttack.isDown()
             && !Modules.get().isActive(Bridge.class)
             && !Modules.get().isActive(meteordevelopment.meteorclient.systems.modules.combat.CrystalAura.class);
@@ -95,51 +81,32 @@ public final class VenomCrystalAura extends Module {
         }
         if (cooldown > 0 && !mc.isPaused()) cooldown--;
         if (!available()) {
-            cancelSample();
+            clearPreview();
             return;
         }
-        boolean held = actionKey.get().isPressed();
-        if (!held) requested = null;
 
-        // Keep at most one sample in flight. Never wait for the server on the render thread.
-        if (pending != null) {
-            if (!pending.isDone()) return;
-            try {
-                var result = pending.join();
-                if (!Objects.equals(preview, result.preview())) {
-                    preview = result.preview();
-                    if (preview != null) {
-                        stats = preview.readout();
-                        // Keep the depth-tested highlight just above the block surface.
-                        highlight = new AABB(preview.site().base()).inflate(0.003);
-                        outline = new Color(accent());
-                        fill = new Color((accent() & 0xffffff) | 0x36000000);
-                    }
-                }
-                if (result.attempted()) cooldown = delay.get();
-            } catch (CompletionException failure) {
-                LogUtils.getLogger().error("Crystal practice failed", failure.getCause());
-                error("Crystal practice stopped. See the game log.");
-                toggle();
-                return;
-            }
+        boolean held = actionKey.get().isPressed();
+        var limits = new CrystalPreview.Limits(minimum.get(), maximum.get(), reserve.get());
+        var choice = CrystalArena.choose(mc.player, limits);
+        if (choice == null) {
+            clearPreview();
+            return;
         }
 
-        var server = mc.getSingleplayerServer();
-        var id = mc.player.getUUID();
-        var dimension = world.dimension();
-        var limits = new CrystalPreview.Limits(minimum.get(), maximum.get(), reserve.get());
+        preview = choice.preview();
+        stats = preview.readout();
+        // Keep the depth-tested highlight just above the block surface.
+        highlight = new AABB(preview.site().base()).inflate(0.003);
+        outline = new Color(accent());
+        fill = new Color((accent() & 0xffffff) | 0x36000000);
+
         // The player must have seen this exact site and action as ready on the previous frame.
-        var confirmed = held && cooldown == 0 && preview != null && preview.canAct(displayed)
-            ? preview.site() : null;
+        boolean confirmed = held && cooldown == 0 && preview.canAct(displayed);
         displayed = null;
-        requested = confirmed;
-        pending = server.submit(() -> CrystalArena.sample(server, id, dimension, limits, confirmed,
-            () -> requested == confirmed));
+        if (confirmed && CrystalArena.act(mc.player, choice)) cooldown = delay.get();
     }
 
     @Override public String getInfoString() {
-        if (!solo()) return "Solo only";
         return preview == null ? "Idle" : preview.status().label;
     }
 

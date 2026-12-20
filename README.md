@@ -31,7 +31,7 @@ Use only in environments where the server rules permit the addon.
 The Venomous category contains 14 modules. Venom Auto Totem, Venom Auto Armor, Venom Auto Tool and Venom Velocity defer to their Meteor equivalents when those are enabled.
 
 - Aimbot, Trigger Bot and Mace Kill share player checks. Anti Bot adds a spawn delay and optional roster and creative checks. The roster check can reject legitimate players on servers that omit their player info.
-- Target Strafe follows Aimbot's current target or uses the crosshair when Aimbot is off. Hold attack on level ground. Bridge and Assert Dominance take movement priority.
+- Target Strafe follows Aimbot's current target or uses the crosshair when Aimbot is off. It works on the ground and in the air without requiring attack held by default. Bridge and Assert Dominance take movement priority.
 - Venom Velocity defaults to keeping 50% of horizontal changes and 100% of vertical changes. Packet mode scales absolute motion, including pushes unrelated to combat.
 - Bridge supports Standard and GodBridge. Release back to rearm automatic pitch after moving the mouse. Enable diagnostics for placement messages. Edge recovery only works while grounded.
 - Venom Auto Totem moves the previous offhand item to the totem's slot. Venom Auto Armor fills empty slots by default. Optional upgrades preserve named or enchanted armor and Elytra. Venom Auto Tool searches the hotbar and restores the original slot on attack release.
@@ -49,13 +49,13 @@ The Venomous category contains 14 modules. Venom Auto Totem, Venom Auto Armor, V
 
 ### Venom Crystal Aura
 
-Use a private single-player practice world. **Blasts can destroy terrain and hurt nearby creatures.** This module is inactive on remote servers and in worlds opened to LAN. It pauses when Meteor Crystal Aura or Bridge is active, the HUD is hidden, or you are using menus, attacking, mining or using items.
+**Blasts can destroy terrain and hurt nearby players and creatures.** The module pauses when Meteor Crystal Aura or Bridge is active, the HUD is hidden, or you are using menus, attacking, mining or using items.
 
-1. Stand near an exposed obsidian or bedrock block. Hold an End Crystal in either hand. The module looks for the nearest hostile mob within nine blocks and highlights a reachable site.
-2. Read the preview below the crosshair. It shows estimated damage to the mob, damage to you and your remaining HP including absorption. Two HP equal one heart. Red means a blocked blast, amber means a requirement is missing and green means the configured checks passed.
-3. Hold **V** (`action-key`) to place or break crystals. Release to preview only. Existing reachable crystals take priority. The module checks the site, mob and damage again before each action.
+1. Stand near an exposed obsidian or bedrock block. Hold an End Crystal in either hand. The module looks for the nearest valid player or hostile mob within nine blocks and highlights a reachable site. Friends and Anti Bot filters apply to players.
+2. Read the preview below the crosshair. It shows estimated damage to the target, damage to you and your remaining HP including absorption. Two HP equal one heart. Red means a blocked blast, amber means a requirement is missing and green means the configured checks passed.
+3. Hold **V** (`action-key`) to place or break crystals. Release to preview only. Existing reachable crystals take priority. The module checks the site, target and damage again before each action.
 
-Defaults require at least 6 HP of mob damage, at most 6 HP of self damage and at least 6 HP left. A predicted lethal blast always blocks the action. `action-delay` defaults to six ticks. These estimates cover the immediate blast. Knockback, falls and other damage can still hurt you.
+Defaults require at least 6 HP of target damage, at most 6 HP of self damage and at least 6 HP left. A predicted lethal blast always blocks the action. `action-delay` defaults to six ticks. These estimates cover the immediate blast. Knockback, falls and other damage can still hurt you.
 
 ### Auto Potion
 
