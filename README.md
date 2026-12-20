@@ -51,7 +51,7 @@ The Venomous category contains 14 modules. Venom Auto Totem, Venom Auto Armor, V
 
 **Blasts can destroy terrain and hurt nearby players and creatures.** The module pauses when Meteor Crystal Aura or Bridge is active, the HUD is hidden, or you are using menus, attacking, mining or using items.
 
-1. Stand near an exposed obsidian or bedrock block. Hold an End Crystal in either hand. The module looks for the nearest valid player or hostile mob within nine blocks and highlights a reachable site. Friends and Anti Bot filters apply to players.
+1. Stand near an exposed obsidian or bedrock block. The module looks for the nearest valid player or hostile mob within nine blocks and highlights a reachable site. Friends and Anti Bot filters apply to players. `auto-switch` is on by default and temporarily selects an End Crystal from your hotbar to place. With it off, hold one in either hand. Breaking existing crystals never needs one.
 2. Read the preview below the crosshair. It shows estimated damage to the target, damage to you and your remaining HP including absorption. Two HP equal one heart. Red means a blocked blast, amber means a requirement is missing and green means the configured checks passed.
 3. Hold **V** (`action-key`) to place or break crystals. Release to preview only. Existing reachable crystals take priority. The module checks the site, target and damage again before each action.
 

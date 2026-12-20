@@ -6,6 +6,7 @@ import meteordevelopment.meteorclient.events.render.Render2DEvent;
 import meteordevelopment.meteorclient.events.render.Render3DEvent;
 import meteordevelopment.meteorclient.events.world.TickEvent;
 import meteordevelopment.meteorclient.renderer.ShapeMode;
+import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.settings.DoubleSetting;
 import meteordevelopment.meteorclient.settings.IntSetting;
 import meteordevelopment.meteorclient.settings.KeybindSetting;
@@ -24,6 +25,9 @@ public final class VenomCrystalAura extends Module {
     private final Setting<Keybind> actionKey = settings.getDefaultGroup().add(new KeybindSetting.Builder()
         .name("action-key").description("Hold to place and break crystals near valid targets.")
         .defaultValue(Keybind.fromKey(InputConstants.KEY_V)).build());
+    private final Setting<Boolean> autoSwitch = settings.getDefaultGroup().add(new BoolSetting.Builder()
+        .name("auto-switch").description("Temporarily select an End Crystal from your hotbar to place.")
+        .defaultValue(true).build());
     private final Setting<Double> minimum = settings.getDefaultGroup().add(new DoubleSetting.Builder()
         .name("min-damage").description("Minimum estimated damage to the nearest target in HP.")
         .defaultValue(6).range(1, 85).sliderRange(1, 30).build());
@@ -87,7 +91,7 @@ public final class VenomCrystalAura extends Module {
 
         boolean held = actionKey.get().isPressed();
         var limits = new CrystalPreview.Limits(minimum.get(), maximum.get(), reserve.get());
-        var choice = CrystalArena.choose(mc.player, limits);
+        var choice = CrystalArena.choose(mc.player, limits, autoSwitch.get());
         if (choice == null) {
             clearPreview();
             return;

@@ -1,6 +1,7 @@
 package net.venomous.meteoraddon.modules.combat;
 
 import meteordevelopment.meteorclient.MeteorClient;
+import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.meteorclient.utils.player.SwingMode;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -11,7 +12,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
@@ -26,12 +29,14 @@ import java.util.Comparator;
 final class CrystalArena {
     private CrystalArena() {}
 
-    record Choice(CrystalPreview preview, BlockHitResult hit, EndCrystal crystal, InteractionHand hand) {}
+    record Supply(InteractionHand hand, int hotbarSlot) {}
 
-    static Choice choose(LocalPlayer player, CrystalPreview.Limits limits) {
+    record Choice(CrystalPreview preview, BlockHitResult hit, EndCrystal crystal, Supply supply) {}
+
+    static Choice choose(LocalPlayer player, CrystalPreview.Limits limits, boolean autoSwitch) {
         var target = target(player);
-        var hand = crystalHand(player);
-        boolean hasCrystal = hand != null;
+        var supply = findSupply(player, autoSwitch);
+        boolean hasCrystal = supply != null;
         Choice best = null;
 
         for (var crystal : player.level().getEntitiesOfClass(EndCrystal.class, player.getBoundingBox().inflate(5))) {
@@ -61,7 +66,7 @@ final class CrystalArena {
             if (hit.getType() != HitResult.Type.BLOCK || !hit.getBlockPos().equals(pos) || hit.isInside()) continue;
             var site = new CrystalPreview.Site(pos.immutable(), 0, id(target));
             var preview = preview(player, target, site, center, hasCrystal, limits);
-            if (best == null || preview.preferredTo(best.preview())) best = new Choice(preview, hit, null, hand);
+            if (best == null || preview.preferredTo(best.preview())) best = new Choice(preview, hit, null, supply);
             if (++sampled == 8) break; // Bound exposure raycasts on large obsidian floors.
         }
         return best;
@@ -76,12 +81,22 @@ final class CrystalArena {
             SwingMode.Both.attackSwing(InteractionHand.MAIN_HAND);
             return true;
         }
-        if (choice.hit() == null || choice.hand() == null) return false;
-        var stack = player.getItemInHand(choice.hand());
-        if (!stack.is(Items.END_CRYSTAL) || player.getCooldowns().isOnCooldown(stack)) return false;
-        if (!MeteorClient.mc.gameMode.useItemOn(player, choice.hand(), choice.hit()).consumesAction()) return false;
-        SwingMode.Both.interactSwing(choice.hand());
-        return true;
+        if (choice.hit() == null || choice.supply() == null) return false;
+        var supply = choice.supply();
+        boolean swapped = false;
+        try {
+            if (supply.hotbarSlot() >= 0) {
+                if (InvUtils.previousSlot != -1 || !InvUtils.swap(supply.hotbarSlot(), true)) return false;
+                swapped = true;
+            }
+            var stack = player.getItemInHand(supply.hand());
+            if (!stack.is(Items.END_CRYSTAL) || player.getCooldowns().isOnCooldown(stack)) return false;
+            if (!MeteorClient.mc.gameMode.useItemOn(player, supply.hand(), choice.hit()).consumesAction()) return false;
+            SwingMode.Both.interactSwing(supply.hand());
+            return true;
+        } finally {
+            if (swapped) InvUtils.swapBack();
+        }
     }
 
     private static LivingEntity target(LocalPlayer player) {
@@ -99,12 +114,21 @@ final class CrystalArena {
         return target instanceof Mob mob && mob instanceof Enemy && !mob.isPermanentlyInvulnerable();
     }
 
-    private static InteractionHand crystalHand(LocalPlayer player) {
+    private static Supply findSupply(LocalPlayer player, boolean autoSwitch) {
         for (var hand : InteractionHand.values()) {
             var stack = player.getItemInHand(hand);
-            if (stack.is(Items.END_CRYSTAL) && !player.getCooldowns().isOnCooldown(stack)) return hand;
+            if (usable(player, stack)) return new Supply(hand, -1);
+        }
+        if (!autoSwitch) return null;
+        var inventory = player.getInventory();
+        for (int slot = 0; slot < Inventory.SELECTION_SIZE; slot++) {
+            if (usable(player, inventory.getItem(slot))) return new Supply(InteractionHand.MAIN_HAND, slot);
         }
         return null;
+    }
+
+    private static boolean usable(LocalPlayer player, ItemStack stack) {
+        return stack.is(Items.END_CRYSTAL) && !player.getCooldowns().isOnCooldown(stack);
     }
 
     private static int id(LivingEntity target) {
