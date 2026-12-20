@@ -1,10 +1,11 @@
 [versions]
-mod-version = "0.1.14-beta.1"
+mod-version = "0.1.18-beta.1"
 
 # Fabric (https://fabricmc.net/develop)
 jdk = "25"
 minecraft = "26.3"
 fabric-loader = "0.19.5"
+fabric-resource-loader = "3.0.4+ba0d6c0d5d"
 
 # Loom (https://github.com/FabricMC/fabric-loom)
 loom = "1.18-SNAPSHOT"
@@ -18,6 +19,7 @@ meteor = "26.3-SNAPSHOT"
 # Fabric base
 minecraft = { module = "com.mojang:minecraft", version.ref = "minecraft" }
 fabric-loader = { module = "net.fabricmc:fabric-loader", version.ref = "fabric-loader" }
+fabric-resource-loader = { module = "net.fabricmc.fabric-api:fabric-resource-loader-v1", version.ref = "fabric-resource-loader" }
 
 # Meteor client
 meteor-client = { module = "meteordevelopment:meteor-client", version.ref = "meteor" }

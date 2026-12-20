@@ -9,6 +9,16 @@ class OrbitTrackerTest {
     private final Object a = new Object();
     private final Object b = new Object();
 
+    @Test void previewFollowsTargetChangesAndClearsOnReset() {
+        assertNull(tracker.current());
+        tracker.track(a, Orbit, 1, 0);
+        assertSame(a, tracker.current());
+        tracker.track(b, Velocity, 0, 1);
+        assertSame(b, tracker.current());
+        tracker.reset();
+        assertNull(tracker.current());
+    }
+
     @Test void entersOrbitFromCurrentSideInAllQuadrants() {
         for (double start : new double[] { 0, Math.PI / 2, Math.PI, -Math.PI / 2 }) {
             tracker.reset();

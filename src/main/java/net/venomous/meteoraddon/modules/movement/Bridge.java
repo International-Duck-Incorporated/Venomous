@@ -2,6 +2,7 @@ package net.venomous.meteoraddon.modules.movement;
 
 import meteordevelopment.meteorclient.events.entity.player.ClipAtLedgeEvent;
 import meteordevelopment.meteorclient.events.game.GameLeftEvent;
+import meteordevelopment.meteorclient.events.render.Render3DEvent;
 import meteordevelopment.meteorclient.events.world.TickEvent;
 import meteordevelopment.meteorclient.settings.BlockListSetting;
 import meteordevelopment.meteorclient.settings.BoolSetting;
@@ -18,6 +19,7 @@ import meteordevelopment.orbit.EventHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.item.BlockItem;
@@ -25,6 +27,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.FallingBlock;
 import net.venomous.meteoraddon.VenomousAddon;
+import net.venomous.meteoraddon.render.WorldPreview;
+import net.venomous.meteoraddon.render.WorldPreview.Tint;
 
 import java.util.List;
 
@@ -97,6 +101,9 @@ public final class Bridge extends Module {
     private final Setting<Boolean> diagnostics = timing.add(new BoolSetting.Builder()
         .name("diagnostics").description("Show placement status in module info and report blocked placements in chat.")
         .defaultValue(false).build());
+    private final WorldPreview preview = new WorldPreview(general, "Highlight the next gap in gold, blocked placements in red and confirmed blocks in mint.");
+    private BlockPos marked;
+    private Tint tint;
     private String status;
     private int reportAt;
     private boolean braking;
@@ -117,6 +124,7 @@ public final class Bridge extends Module {
     }
 
     private void resetBridge() {
+        marked = null;
         var player = mc.player;
         float yaw = heading.release(player == null ? Float.NaN : player.getYRot());
         if (player != null && yaw != player.getYRot()) player.setYRot(yaw);
@@ -192,6 +200,8 @@ public final class Bridge extends Module {
         var player = mc.player;
         if (!player.onGround() || !player.input.keyPresses.backward()
             || !mc.level.getBlockState(player.blockPosition().below()).canBeReplaced()) return;
+        marked = player.blockPosition().below();
+        tint = Tint.CORAL;
         status = reason;
         braking = recovery.get();
         if (diagnostics.get() && player.tickCount >= reportAt) {
@@ -217,8 +227,15 @@ public final class Bridge extends Module {
     }
 
     @EventHandler
+    private void onRender(Render3DEvent event) {
+        if (marked != null) preview.box(event, new AABB(marked), tint);
+    }
+
+    @EventHandler
     private void onTick(TickEvent.Pre event) {
         var player = mc.player;
+        marked = null;
+        tint = Tint.GOLD;
         prepared = false;
         status = null;
         if (!canBridge()) {
@@ -244,10 +261,18 @@ public final class Bridge extends Module {
         boolean airborne = !player.onGround();
         prepared = god && !airborne;
 
+        var move = player.input.getMoveVector();
+        var path = BridgePath.cells(player.getX(), player.getZ(), move.x, move.y, player.getYRot(), ahead.get());
+        if (backing && preview.visible()) {
+            marked = BridgePath.firstGap(path, gap.getY(), pos -> mc.level.getBlockState(pos).canBeReplaced());
+        }
+
         var pending = retry.pending();
         if (pending != null) {
             if (mc.level.getBlockState(pending).isCollisionShapeFullBlock(mc.level, pending)) {
                 if (god) run.confirmed(pending);
+                marked = pending;
+                tint = Tint.MINT;
                 retry.resolved();
             } else if (!pending.closerThan(gap, 3)) retry.resolved();
             else if (pending.equals(gap)) blocked("Gap still open");
@@ -290,14 +315,14 @@ public final class Bridge extends Module {
             blocked("No block in sight");
             return;
         }
-        var move = player.input.getMoveVector();
-        var path = BridgePath.cells(player.getX(), player.getZ(), move.x, move.y, player.getYRot(), ahead.get());
         var face = new BridgeFace(hit.getBlockPos(), hit.getDirection());
         BlockPos pos = face.placement(hit, player.getEyePosition(), path, gap.getY());
         if (pos == null || !mc.level.getBlockState(pos).canBeReplaced()) {
             blocked("No exposed face on path");
             return;
         }
+        marked = pos;
+        tint = Tint.GOLD;
         if (!retry.ready(pos, player.tickCount)) {
             status = "Waiting to retry";
             return;

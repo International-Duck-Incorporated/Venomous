@@ -1,6 +1,7 @@
 package net.venomous.meteoraddon.modules.combat;
 
 import meteordevelopment.meteorclient.events.game.GameLeftEvent;
+import meteordevelopment.meteorclient.events.render.Render3DEvent;
 import meteordevelopment.meteorclient.events.world.TickEvent;
 import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.settings.DoubleSetting;
@@ -12,6 +13,8 @@ import meteordevelopment.orbit.EventHandler;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import net.venomous.meteoraddon.VenomousAddon;
+import net.venomous.meteoraddon.render.WorldPreview;
+import net.venomous.meteoraddon.render.WorldPreview.Tint;
 
 public final class Aimbot extends Module {
     private final SettingGroup general = settings.getDefaultGroup();
@@ -42,6 +45,7 @@ public final class Aimbot extends Module {
     private final Setting<Focus.Priority> priority = general.add(new EnumSetting.Builder<Focus.Priority>()
         .name("priority").description("How to choose between equally eligible targets.")
         .defaultValue(Focus.Priority.Crosshair).build());
+    private final WorldPreview preview = new WorldPreview(general, "Draw a mint ring around the current aim target.");
     private LivingEntity locked;
 
     public Aimbot() {
@@ -50,6 +54,11 @@ public final class Aimbot extends Module {
 
     public LivingEntity currentTarget() {
         return isActive() ? locked : null;
+    }
+
+    @EventHandler
+    private void onRender(Render3DEvent event) {
+        preview.target(event, currentTarget(), .26, Tint.MINT);
     }
 
     @Override

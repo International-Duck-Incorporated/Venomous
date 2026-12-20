@@ -9,8 +9,10 @@ import net.venomous.meteoraddon.modules.combat.Aimbot;
 import net.venomous.meteoraddon.modules.combat.AntiBot;
 import net.venomous.meteoraddon.modules.combat.MaceKill;
 import net.venomous.meteoraddon.modules.combat.TriggerBot;
+import net.venomous.meteoraddon.modules.combat.VenomCrystalAura;
 import net.venomous.meteoraddon.modules.inventory.AutoTotem;
 import net.venomous.meteoraddon.modules.inventory.AutoArmor;
+import net.venomous.meteoraddon.modules.inventory.AutoPotion;
 import net.venomous.meteoraddon.modules.inventory.AutoTool;
 import net.venomous.meteoraddon.modules.inventory.InventoryCleaner;
 import meteordevelopment.meteorclient.addons.MeteorAddon;
@@ -24,11 +26,13 @@ public final class VenomousAddon extends MeteorAddon {
     public void onInitialize() {
         Modules.get().add(new AntiBot());
         Modules.get().add(new AutoTotem());
+        Modules.get().add(new AutoPotion());
         Modules.get().add(new AutoArmor());
         Modules.get().add(new AutoTool());
         Modules.get().add(new InventoryCleaner());
         Modules.get().add(new Aimbot());
         Modules.get().add(new TriggerBot());
+        Modules.get().add(new VenomCrystalAura());
         Modules.get().add(new Bridge());
         Modules.get().add(new Velocity());
         Modules.get().add(new TargetStrafe());

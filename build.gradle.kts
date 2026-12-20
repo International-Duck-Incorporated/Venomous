@@ -29,6 +29,8 @@ dependencies {
     // Fabric
     minecraft(libs.minecraft)
     implementation(libs.fabric.loader)
+    // Loom adds DataResourceStore to the integrated server. Meteor provides it at runtime.
+    compileOnly(libs.fabric.resource.loader)
 
     // Meteor
     implementation(libs.meteor.client)

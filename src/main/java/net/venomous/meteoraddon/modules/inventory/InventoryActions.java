@@ -26,10 +26,14 @@ final class InventoryActions {
         return !screen && ownInventory && emptyCursor;
     }
 
+    static void markAction(Minecraft mc) {
+        lastAction = mc.player.tickCount;
+    }
+
     // Only the player's inventory menu is allowed. All operations use menu indices, never raw inventory indices.
     static void click(Minecraft mc, int slot, int button, ContainerInput input) {
         var player = mc.player;
-        lastAction = player.tickCount;
+        markAction(mc);
         mc.gameMode.handleContainerInput(InventoryMenu.CONTAINER_ID, slot, button, input, player);
     }
 }

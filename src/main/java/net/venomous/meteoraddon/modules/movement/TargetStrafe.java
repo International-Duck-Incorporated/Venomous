@@ -1,6 +1,9 @@
 package net.venomous.meteoraddon.modules.movement;
 
 import meteordevelopment.meteorclient.events.entity.player.PlayerMoveEvent;
+import meteordevelopment.meteorclient.events.game.GameLeftEvent;
+import meteordevelopment.meteorclient.events.render.Render3DEvent;
+import meteordevelopment.meteorclient.events.world.TickEvent;
 import meteordevelopment.meteorclient.mixininterface.IVec3;
 import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.settings.DoubleSetting;
@@ -13,6 +16,8 @@ import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.venomous.meteoraddon.VenomousAddon;
+import net.venomous.meteoraddon.render.WorldPreview;
+import net.venomous.meteoraddon.render.WorldPreview.Tint;
 import net.venomous.meteoraddon.modules.combat.Aimbot;
 import net.venomous.meteoraddon.modules.combat.CombatTargets;
 
@@ -29,6 +34,9 @@ public final class TargetStrafe extends Module {
     private final Setting<Boolean> hold = settings.getDefaultGroup().add(new BoolSetting.Builder()
         .name("hold-attack").description("Only circle while holding attack.").defaultValue(true).build());
     private int direction = 1;
+    private final WorldPreview preview = new WorldPreview(settings.getDefaultGroup(), "Draw the strafe radius in blue, or red when both paths are blocked.");
+    private LivingEntity circling;
+    private boolean blocked;
 
     public TargetStrafe() {
         super(VenomousAddon.CATEGORY, "target-strafe", "Circles Aimbot's target or the entity under your crosshair on safe ground.");
@@ -37,6 +45,20 @@ public final class TargetStrafe extends Module {
     @Override
     public void onActivate() {
         direction = 1;
+        circling = null;
+    }
+
+    @Override public void onDeactivate() { circling = null; }
+    @EventHandler private void onLeave(GameLeftEvent event) { circling = null; }
+
+    @EventHandler
+    private void onTick(TickEvent.Pre event) {
+        circling = null;
+    }
+
+    @EventHandler
+    private void onRender(Render3DEvent event) {
+        preview.orbit(event, circling, Math.min(radius.get(), range.get()), blocked ? Tint.CORAL : Tint.ICE);
     }
 
     @EventHandler
@@ -61,6 +83,8 @@ public final class TargetStrafe extends Module {
         var path = StrafePath.choose(player.position().subtract(target.position()), Math.min(radius.get(), range.get()),
             speed.get(), direction, this::safe);
         direction = path.direction();
+        circling = target;
+        blocked = path.step().equals(Vec3.ZERO);
         // Meteor posts the actual movement vector. Replacing the event field would leave vanilla movement unchanged.
         ((IVec3) (Object) event.movement).meteor$setXZ(path.step().x, path.step().z);
     }

@@ -4,7 +4,7 @@ Venomous is a Meteor Client addon for Minecraft, developed by International Duck
 
 ## Reborn
 
-**Development build `0.1.14-beta.1`**
+**Development build `0.1.18-beta.1`**
 
 The Reborn rewrite is now on `main` on both GitHub and GitLab. This is a beta, not a stable release.
 
@@ -28,7 +28,7 @@ Use only in environments where the server rules permit the addon.
 
 ## Modules
 
-The Venomous category contains 12 modules. Venom Auto Totem, Venom Auto Armor, Venom Auto Tool and Venom Velocity defer to their Meteor equivalents when those are enabled.
+The Venomous category contains 14 modules. Venom Auto Totem, Venom Auto Armor, Venom Auto Tool and Venom Velocity defer to their Meteor equivalents when those are enabled.
 
 - Aimbot, Trigger Bot and Mace Kill share player checks. Anti Bot adds a spawn delay and optional roster and creative checks. The roster check can reject legitimate players on servers that omit their player info.
 - Target Strafe follows Aimbot's current target or uses the crosshair when Aimbot is off. Hold attack on level ground. Bridge and Assert Dominance take movement priority.
@@ -36,6 +36,36 @@ The Venomous category contains 12 modules. Venom Auto Totem, Venom Auto Armor, V
 - Bridge supports Standard and GodBridge. Release back to rearm automatic pitch after moving the mouse. Enable diagnostics for placement messages. Edge recovery only works while grounded.
 - Venom Auto Totem moves the previous offhand item to the totem's slot. Venom Auto Armor fills empty slots by default. Optional upgrades preserve named or enchanted armor and Elytra. Venom Auto Tool searches the hotbar and restores the original slot on attack release.
 - Inventory Cleaner starts with an empty junk list and preview enabled. **Turning off preview drops one matching stack per second.** It ignores the hotbar, equipment and modified stacks. Meteor Inventory Tweaks pauses cleaning.
+
+### World previews
+
+**World Preview** is on by default in the eight modules below. Turn it off in any one module to hide its marker. Terrain occludes the markers. They hide while menus are open or the HUD is hidden.
+
+- **Aimbot** draws a mint ring at the locked target’s feet. **Trigger Bot** adds a gold inner ring around its valid crosshair target. **Mace Kill** marks the target in coral during a slam or burst and briefly after a strike.
+- **Target Strafe** and **Assert Dominance** draw the chosen radius as a dashed blue circle. Target Strafe turns it red if neither direction is safe.
+- **Bridge** highlights the next gap in gold, a blocked gap underfoot in red and a confirmed placement in mint. This works in Standard and GodBridge.
+- **Venom Auto Tool** highlights the shape of the block being mined. Mint means the selected tool is fast and meets the durability and harvest checks. Gold means it falls short.
+- **Auto Potion** marks your feet while lining up a throw.
+
+### Venom Crystal Aura
+
+Use a private single-player practice world. **Blasts can destroy terrain and hurt nearby creatures.** This module is inactive on remote servers and in worlds opened to LAN. It pauses when Meteor Crystal Aura or Bridge is active, the HUD is hidden, or you are using menus, attacking, mining or using items.
+
+1. Stand near an exposed obsidian or bedrock block. Hold an End Crystal in either hand. The module looks for the nearest hostile mob within nine blocks and highlights a reachable site.
+2. Read the preview below the crosshair. It shows estimated damage to the mob, damage to you and your remaining HP including absorption. Two HP equal one heart. Red means a blocked blast, amber means a requirement is missing and green means the configured checks passed.
+3. Hold **V** (`action-key`) to place or break crystals. Release to preview only. Existing reachable crystals take priority. The module checks the site, mob and damage again before each action.
+
+Defaults require at least 6 HP of mob damage, at most 6 HP of self damage and at least 6 HP left. A predicted lethal blast always blocks the action. `action-delay` defaults to six ticks. These estimates cover the immediate blast. Knockback, falls and other damage can still hurt you.
+
+### Auto Potion
+
+Put splash potions in your hotbar or offhand and enable **Auto Potion**. At 60% health or less (excluding absorption), it throws Instant Health at your feet. If none is available, it uses Regeneration unless that effect is already active. The default delay is 10 ticks between throws.
+
+`look-ticks` controls how long it takes to look down and back up. The default is four ticks each way (about 0.2 seconds before the throw). The hotbar switches only for the throw. Moving the mouse vertically takes control of the camera and cancels any pending throw. Yaw stays under your control.
+
+Auto Potion waits for solid footing and pauses while Bridge is enabled, a menu is open, or you are attacking, mining or using an item. Venom Auto Totem gets the first inventory action. Auto Potion never moves items into the offhand.
+
+Fire Resistance, Strength and Speed are off by default. Fire Resistance only triggers while burning or in lava. Enabling Strength or Speed consumes another splash potion whenever the effect wears off, even outside combat.
 
 ### GodBridge
 
@@ -59,7 +89,7 @@ Linux and macOS:
 ./gradlew build
 ```
 
-The build produces `build/libs/venomous-0.1.14-beta.1.jar`.
+The build produces `build/libs/venomous-0.1.18-beta.1.jar`.
 
 ## Source
 

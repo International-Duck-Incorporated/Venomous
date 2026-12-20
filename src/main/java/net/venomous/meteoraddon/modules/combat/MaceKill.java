@@ -34,6 +34,8 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.venomous.meteoraddon.VenomousAddon;
+import net.venomous.meteoraddon.render.WorldPreview;
+import net.venomous.meteoraddon.render.WorldPreview.Tint;
 
 // mace smash damage scales with fall distance, so the module manufactures one. slam launches you
 // above the target and drops you on it, fakefall spoofs the fall with two position packets
@@ -271,6 +273,9 @@ public class MaceKill extends Module {
     private static final long FAKE_FALL_COOLDOWN_MS = 250L;
 
     //state
+    private final WorldPreview preview = new WorldPreview(sgGeneral, "Mark the current mace target in coral.");
+    private Entity lastStrike;
+    private int strikeUntil;
     private Phase phase = Phase.IDLE;
     private Mode lastMode;
     private LivingEntity killTarget;
@@ -306,6 +311,7 @@ public class MaceKill extends Module {
     }
 
     private void resetState() {
+        lastStrike = null;
         if (this.phase != Phase.IDLE && this.mc.player != null) {
             this.mc.player.setDeltaMovement(Vec3.ZERO);
             this.mc.player.setSprinting(false);
@@ -350,6 +356,7 @@ public class MaceKill extends Module {
         if (height <= 0) return;
 
         FakeFallPackets.sendFakeFall(this.mc.player, height);
+        markStrike(event.entity);
         this.lastFakeFallAtMs = now;
     }
 
@@ -378,6 +385,7 @@ public class MaceKill extends Module {
     private void onTick(Pre event) {
         this.rotatedThisTick = false;
         if (this.mc.player == null || this.mc.level == null) return;
+        if (mc.player.tickCount >= strikeUntil) lastStrike = null;
 
         if (this.mc.gui.screen() != null || this.mc.isPaused() || !this.mc.isWindowActive()) {
             this.resetState();
@@ -385,6 +393,7 @@ public class MaceKill extends Module {
         }
 
         if (this.lastMode != this.mode.get()) {
+            lastStrike = null;
             this.auraTicks = 0;
             this.lastFakeFallAtMs = 0L;
             this.lastMode = this.mode.get();
@@ -619,6 +628,18 @@ public class MaceKill extends Module {
         return this.killTarget == null || !this.killTarget.isAlive() || !this.isValidTarget(this.killTarget);
     }
 
+    private void markStrike(Entity target) {
+        lastStrike = target;
+        strikeUntil = mc.player.tickCount + 6;
+    }
+
+    @EventHandler
+    private void onPreview(Render3DEvent event) {
+        Entity target = killTarget != null ? killTarget : burstTarget;
+        if (target == null && mc.player != null && mc.player.tickCount < strikeUntil) target = lastStrike;
+        preview.target(event, target, .40, Tint.CORAL);
+    }
+
     // keeps the crosshair on the target between ticks, at most one write per tick: per-frame writes
     // to the exact same point at 144fps are an aim-pattern signature on weak-AC checks
     @EventHandler
@@ -716,6 +737,7 @@ public class MaceKill extends Module {
         }
 
         this.mc.player.connection.send(new ServerboundAttackPacket(target.getId()));
+        markStrike(target);
     }
 
     //targeting

@@ -6,6 +6,10 @@ final class OrbitTracker<T> {
     private double angle;
     private int ticks;
 
+    T current() {
+        return current;
+    }
+
     void track(T target, AssertDominance.Mode mode, double dx, double dz) {
         if (target == current && mode == currentMode) return;
         current = target;

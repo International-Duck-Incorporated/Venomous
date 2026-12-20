@@ -3,6 +3,7 @@ package net.venomous.meteoraddon.modules.movement;
 import java.util.Random;
 import java.util.Set;
 import meteordevelopment.meteorclient.events.game.GameLeftEvent;
+import meteordevelopment.meteorclient.events.render.Render3DEvent;
 import meteordevelopment.meteorclient.events.world.TickEvent.Pre;
 import meteordevelopment.meteorclient.settings.BoolSetting;
 import meteordevelopment.meteorclient.settings.DoubleSetting;
@@ -26,6 +27,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.venomous.meteoraddon.VenomousAddon;
+import net.venomous.meteoraddon.render.WorldPreview;
+import net.venomous.meteoraddon.render.WorldPreview.Tint;
 
 // circles the target: orbit teleports you around it every tick, random hops you to points near it,
 // velocity does the same orbit through real movement physics instead of teleporting
@@ -139,6 +142,12 @@ public class AssertDominance extends Module {
     //state
     private final Random random = new Random();
     private final OrbitTracker<Entity> tracker = new OrbitTracker<>();
+    private final WorldPreview preview = new WorldPreview(sgGeneral, "Draw a dashed ring at the configured orbit radius.");
+
+    @EventHandler
+    private void onRender(Render3DEvent event) {
+        preview.orbit(event, tracker.current(), radius.get(), Tint.ICE);
+    }
 
     public AssertDominance() {
         super(VenomousAddon.CATEGORY, "assert-dominance", "Circles the nearest player or mob: orbit, random teleports, or velocity physics.");

@@ -1,8 +1,19 @@
 package net.venomous.meteoraddon.modules.movement;
 
+import net.minecraft.core.BlockPos;
+
 import java.util.List;
+import java.util.function.Predicate;
 
 record BridgePath(int x, int z) {
+    static BlockPos firstGap(List<BridgePath> path, int floorY, Predicate<BlockPos> replaceable) {
+        for (var cell : path) {
+            var pos = new BlockPos(cell.x, floorY, cell.z);
+            if (replaceable.test(pos)) return pos;
+        }
+        return null;
+    }
+
     // At most one block ahead. Visit the first crossed face before a diagonal cell.
     static List<BridgePath> cells(double x, double z, double left, double forward, double yaw, double ahead) {
         int startX = (int) Math.floor(x);
