@@ -3,7 +3,7 @@
   "id": "venomous",
   "version": "${version}",
   "name": "Venomous",
-  "description": "Meteor Client addon with anticheat-bypass modules for Minecraft 26.3.",
+  "description": "Venomous addon for Meteor Client.",
   "license": "GPL-3.0-or-later",
   "authors": [
     "International Duck Incorporated"
@@ -11,13 +11,14 @@
   "contact": {
     "sources": "https://gitlab.com/international-duck-incorporated/Venomous"
   },
-  "icon": "assets/venomous/icon.png",
   "environment": "client",
   "entrypoints": {
     "meteor": [
-      "net.venomous.VenomousAddon"
+      "net.venomous.meteoraddon.VenomousAddon"
     ]
   },
+  "icon": "assets/venomous/icon.png",
+  "mixins": ["venomous.mixins.json"],
   "custom": {
     "meteor-client:color": "95,210,80",
     "modmenu": {

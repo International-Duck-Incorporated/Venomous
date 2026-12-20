@@ -1,49 +1,7 @@
-# Venomous RB-0.0.1
+# Venomous
 
-Meteor Client addon with anticheat-bypass modules for Minecraft 26.3.
+Project reboot. A Meteor Client addon for Minecraft 26.3 using Java 25.
+Based on [Meteor Addon Template](https://github.com/MeteorDevelopment/meteor-addon-template/tree/c2a7075).
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Minecraft-26.3-3C8527?logo=minecraft&logoColor=white" alt="Minecraft 26.3">
-  <img src="https://img.shields.io/badge/Java-25-orange?logo=openjdk&logoColor=white" alt="Java 25">
-  <img src="https://img.shields.io/badge/version-RB--0.0.1-green" alt="RB-0.0.1">
-</p>
-
-## Modules
-
-| Module | Name | What it does |
-| --- | --- | --- |
-| Scaffold | `v-scaffold` | Grim/NCP-safe bridging: server-side pitch only (the yaw stays the camera's own), ray-gated placement on the movement packet's PRE phase, wall-clock cadence with the AntiCheat-Addition 238ms floor, managed edge sneak |
-| MaceKill | `mace-kill` | Three ways to land the mace: Slam launches you above the target, FakeFall spoofs the fall with position packets, Aura hits the nearest target on a delay with built-in nofall |
-| Aimbot | `aimbot` | Three aims in one: Camera moves the real view in capped, grid-snapped steps with prediction and jitter, Bow spoofs the server rotation while drawing or charged, Rod intercepts the cast and fires it from a landed rotation on the movement packet's PRE phase |
-| TriggerBot | `trigger-bot` | Attacks whatever the crosshair sits on, at full charge, on a randomized delay; the ray dies on walls |
-| AssertDominance | `assert-dominance` | Circles a target entity: smooth orbit, random teleports around it, or orbit through real movement physics |
-
-Everything lives under the Venomous category.
-
-None of these modules are invisible. On Grim the mechanisms themselves are the flag (velocity writes, positions through the world, rotations no mouse produced), so the safety logic protects the player, not the profile.
-
-## Requirements
-
-- Minecraft 26.3 with Fabric
-- Meteor Client 26.3-SNAPSHOT
-- Java 25
-
-## Build
-
-```bash
-./gradlew build
-```
-
-The jar lands in `build/libs/`. Drop it in your `mods` folder next to the `meteor` jar.
-
-## Changelog
-
-**RB-0.0.1** (the reboot drop: seven modules ported from `old` and re-verified against 26.3, since merged down to five)
-
-## History
-
-This is the reboot line, versioned `RB-x.y.z`. The pre-reboot source (Minecraft 26.2) lives on the [`old`](https://gitlab.com/international-duck-incorporated/Venomous/-/tree/old) branch and is frozen; modules are ported over from it one by one, cleaned up and re-verified against 26.3.
-
-## License
-
-GPL-3.0-or-later
+Build with `gradlew.bat build` on Windows or `./gradlew build` on Linux and macOS.
+The addon JAR is written to `build/libs/`.
