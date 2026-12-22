@@ -9,11 +9,14 @@ final class GodBridgeHeading {
     private boolean manual;
     private float original;
     private float diagonal;
+    private float expected;
     private boolean left;
 
-    Frame apply(Input input, float yaw, double x, double z, boolean grounded) {
+    boolean turning() { return aligned && expected != diagonal; }
+
+    Frame apply(Input input, float yaw, double x, double z, boolean grounded, float maxTurn) {
         if (!input.backward() || input.forward()) return new Frame(input, release(yaw));
-        if (input.left() || input.right() || input.shift() || (aligned && yaw != diagonal)) {
+        if (input.left() || input.right() || input.shift() || (aligned && yaw != expected)) {
             manual = true;
             aligned = false;
         }
@@ -32,12 +35,15 @@ final class GodBridgeHeading {
             aligned = true;
         }
 
-        // Compensate for the camera turn with the opposite strafe, including during jumps.
-        return new Frame(new Input(false, true, left, !left, input.jump(), false, input.sprint()), diagonal);
+        float delta = diagonal - yaw;
+        expected = Math.abs(delta) <= maxTurn ? diagonal : yaw + Math.copySign(maxTurn, delta);
+        // Only add the compensating strafe once our movement will be straight.
+        if (turning()) return new Frame(input, expected);
+        return new Frame(new Input(false, true, left, !left, input.jump(), false, input.sprint()), expected);
     }
 
     float release(float yaw) {
-        float restored = aligned && yaw == diagonal ? original : yaw;
+        float restored = aligned && yaw == expected ? original : yaw;
         aligned = manual = false;
         return restored;
     }

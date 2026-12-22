@@ -27,6 +27,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.FallingBlock;
 import net.venomous.meteoraddon.VenomousAddon;
+import net.venomous.meteoraddon.modules.automation.PlacementLook;
 import net.venomous.meteoraddon.render.WorldPreview;
 import net.venomous.meteoraddon.render.WorldPreview.Tint;
 
@@ -83,6 +84,10 @@ public final class Bridge extends Module {
         .name("swing").description("Swing your hand after a successful placement.").defaultValue(true).build());
 
     private final SettingGroup timing = settings.createGroup("Timing and recovery");
+    private final Setting<Integer> yawSpeed = timing.add(new IntSetting.Builder()
+        .name("yaw-speed").description("Maximum horizontal turn in degrees per tick when aligning GodBridge.")
+        .defaultValue(20).range(1, 60).sliderRange(1, 60)
+        .visible(() -> mode.get() == BridgeMode.GodBridge && autoYaw.get()).build());
     private final Setting<BridgeProfile> profile = timing.add(new EnumSetting.Builder<BridgeProfile>()
         .name("profile").description("Careful slows backing and tilt. Balanced preserves normal speed. Fast turns down sooner.")
         .defaultValue(BridgeProfile.Balanced).build());
@@ -158,7 +163,7 @@ public final class Bridge extends Module {
         if (mode.get() == BridgeMode.GodBridge) {
             if (autoYaw.get() && canBridge()) {
                 var player = mc.player;
-                var frame = heading.apply(input, player.getYRot(), player.getX(), player.getZ(), onFoot());
+                var frame = heading.apply(input, player.getYRot(), player.getX(), player.getZ(), onFoot(), yawSpeed.get());
                 if (frame.yaw() != player.getYRot()) player.setYRot(frame.yaw());
                 input = frame.keys();
             }
@@ -188,7 +193,7 @@ public final class Bridge extends Module {
 
     public float backingSpeed(Input input) {
         if (!input.backward() || input.forward() || input.jump() || !onFoot() || mc.gui.screen() != null) return 1;
-        return braking ? 0 : profile.get().speed(speed.get());
+        return braking || heading.turning() ? 0 : profile.get().speed(speed.get());
     }
 
     @Override
@@ -229,6 +234,20 @@ public final class Bridge extends Module {
     @EventHandler
     private void onRender(Render3DEvent event) {
         if (marked != null) preview.box(event, new AABB(marked), tint);
+    }
+
+    // During a jump the exposed face can move out of sight within one tick.
+    // Aim from the new eye position before rendering, then check the crosshair next tick.
+    @EventHandler
+    private void aimInFlight(TickEvent.Post event) {
+        if (mode.get() != BridgeMode.GodBridge || !autoPitch.get() || !canBridge()) return;
+        var player = mc.player;
+        if (player.onGround() || !player.input.keyPresses.backward() || !mc.options.keyDown.isDown()) return;
+        var gap = run.floor(player.blockPosition(), false, player.tickCount);
+        if (gap == null || !mc.level.getBlockState(gap).canBeReplaced()) return;
+        var aim = BridgePitch.find(gap, player.getEyePosition(), player.getYRot(), player.blockInteractionRange(),
+            this::validSupport);
+        if (aim != null) player.setXRot(pitch.toward(player.getXRot(), aim.pitch(), profile.get().pitch(turn.get())));
     }
 
     @EventHandler
@@ -278,8 +297,7 @@ public final class Bridge extends Module {
             else if (pending.equals(gap)) blocked("Gap still open");
         }
 
-        var crosshairHit = mc.hitResult;
-        if (autoPitch.get() && backing) {
+        if (autoPitch.get() && backing && !airborne) {
             float current = player.getXRot();
             BridgePitch.Aim aim = mc.level.getBlockState(gap).canBeReplaced()
                 ? BridgePitch.find(gap, player.getEyePosition(), player.getYRot(), player.blockInteractionRange(),
@@ -291,7 +309,7 @@ public final class Bridge extends Module {
             float maxTurn = profile.get().pitch(turn.get());
             if (!aligned && aim != null) {
                 next = pitch.toward(current, aim.pitch(), maxTurn);
-            } else if (god && !airborne && aim == null && validSupport(gap) && nearGap()) {
+            } else if (god && aim == null && validSupport(gap) && nearGap()) {
                 var input = player.input.getMoveVector();
                 float target = BridgeMode.approachPitch(player.getEyeY() - player.getY(),
                     player.getYRot(), input.x, input.y);
@@ -300,18 +318,16 @@ public final class Bridge extends Module {
             if (next != current) {
                 player.setXRot(next);
                 status = "Aiming";
-                if (!airborne) return;
-                // A jump can cross another cell before the next rendered crosshair update.
-                crosshairHit = player.pick(player.blockInteractionRange(), 1, false);
+                return;
             }
-        } else {
+        } else if (!autoPitch.get() || !backing) {
             pitch.reset();
         }
         if (!ScaffoldGates.pitchAllows(player.getXRot(), pitchThreshold.get())) {
             blocked("Pitch threshold");
             return;
         }
-        if (!(crosshairHit instanceof BlockHitResult hit)) {
+        if (!(mc.hitResult instanceof BlockHitResult hit)) {
             blocked("No block in sight");
             return;
         }
@@ -332,6 +348,11 @@ public final class Bridge extends Module {
             return;
         }
 
+        var actual = PlacementLook.crosshair(mc, hit);
+        if (actual == null) {
+            blocked("Waiting for face");
+            return;
+        }
         InteractionHand hand = InteractionHand.MAIN_HAND;
         int slot = -1;
         if (!usable(player.getMainHandItem(), pos)) {
@@ -354,7 +375,7 @@ public final class Bridge extends Module {
         }
         try {
             var animation = player.getItemInHand(hand).getInteractAnimation();
-            var result = mc.gameMode.useItemOn(player, hand, hit);
+            var result = mc.gameMode.useItemOn(player, hand, actual);
             if (swing.get() && result instanceof InteractionResult.Success success
                 && success.swingSource() == InteractionResult.SwingSource.PREDICTED) {
                 player.swing(hand, animation, false);
