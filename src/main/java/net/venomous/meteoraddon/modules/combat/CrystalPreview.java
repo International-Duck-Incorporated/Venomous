@@ -10,14 +10,16 @@ record CrystalPreview(Site site, String target, float damage, float self, float 
         boolean breaking() { return crystalId != 0; }
     }
 
-    record Limits(double minimum, double maximumSelf, double reserve) {}
+    record Limits(double minimum, double maximumSelf, double reserve, boolean totemOverride) {}
 
     enum Status {
-        READY("Ready"), NO_TARGET("No target"), LOW_DAMAGE("Low damage"), NO_ITEM("Hold an End Crystal"),
+        READY("Ready"), TOTEM("Totem override"), NO_TARGET("No target"), LOW_DAMAGE("Low damage"), NO_ITEM("Hold an End Crystal"),
         EXCESS("Self damage too high"), RESERVE("Low health after blast"), LETHAL("Lethal blast"), UNKNOWN("Unknown damage");
 
         final String label;
         Status(String label) { this.label = label; }
+
+        boolean actionable() { return this == READY || this == TOTEM; }
 
         boolean warning() {
             return this == EXCESS || this == RESERVE || this == LETHAL || this == UNKNOWN;
@@ -29,23 +31,25 @@ record CrystalPreview(Site site, String target, float damage, float self, float 
         float remaining = health - self;
         Status status;
         if (!Float.isFinite(remaining) || !Float.isFinite(damage) || damage < 0 || self < 0) status = Status.UNKNOWN;
-        else if (remaining <= 0) status = Status.LETHAL;
-        else if (self > limits.maximumSelf) status = Status.EXCESS;
-        else if (remaining < limits.reserve) status = Status.RESERVE;
-        else if (site.targetId == 0) status = Status.NO_TARGET;
-        else if (damage < limits.minimum) status = Status.LOW_DAMAGE;
-        else if (!site.breaking() && !hasCrystal) status = Status.NO_ITEM;
-        else status = Status.READY;
+        else {
+            Status risk = remaining <= 0 ? Status.LETHAL : self > limits.maximumSelf ? Status.EXCESS
+                : remaining < limits.reserve ? Status.RESERVE : Status.READY;
+            if (risk.warning() && !limits.totemOverride) status = risk;
+            else if (site.targetId == 0) status = Status.NO_TARGET;
+            else if (damage < limits.minimum) status = Status.LOW_DAMAGE;
+            else if (!site.breaking() && !hasCrystal) status = Status.NO_ITEM;
+            else status = risk.warning() ? Status.TOTEM : Status.READY;
+        }
         return new CrystalPreview(site, name, damage, self, Math.max(0, remaining), status);
     }
 
-    boolean canAct(Site confirmed) {
-        return status == Status.READY && site.equals(confirmed);
+    boolean canAct(CrystalPreview confirmed) {
+        return status.actionable() && confirmed != null && status == confirmed.status && site.equals(confirmed.site);
     }
 
     boolean preferredTo(CrystalPreview other) {
         if (other == null) return true;
-        if ((status == Status.READY) != (other.status == Status.READY)) return status == Status.READY;
+        if (status.actionable() != other.status.actionable()) return status.actionable();
         if (status.warning() != other.status.warning()) return !status.warning();
         return damage > other.damage || (damage == other.damage && self < other.self);
     }

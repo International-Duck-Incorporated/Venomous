@@ -4,7 +4,7 @@ Venomous is a Meteor Client addon for Minecraft, developed by International Duck
 
 ## Reborn
 
-**Development build `0.1.19-beta.1`**
+**Development build `0.1.19-beta.2`**
 
 The Reborn rewrite is now on `main` on both GitHub and GitLab. This is a beta, not a stable release.
 
@@ -74,7 +74,9 @@ Block placement waits for the crosshair and a fresh line-of-sight check to agree
 2. Read the preview below the crosshair. It shows estimated damage to the target, damage to you and your remaining HP including absorption. Two HP equal one heart. Red means a blocked blast, amber means a requirement is missing and green means the configured checks passed.
 3. Hold **V** (`action-key`) to place or break crystals. Release to preview only. Existing reachable crystals take priority. The module checks the site, target and damage again before each action.
 
-Defaults require at least 6 HP of target damage, at most 6 HP of self damage and at least 6 HP left. A predicted lethal blast always blocks the action. `action-delay` defaults to six ticks. These estimates cover the immediate blast. Knockback, falls and other damage can still hurt you.
+Defaults require at least 6 HP of target damage, at most 6 HP of self damage and at least 6 HP left. `action-delay` defaults to six ticks. These estimates cover the immediate blast. Knockback, falls and other damage can still hurt you.
+
+**Totem Override is on by default.** Holding a Totem of Undying in either hand allows placement and breaking above the self-damage limit, below the health reserve or even at lethal damage. The amber **Totem override** label means the action can proceed and may consume your totem. The HP estimate is before totem activation. Put the totem away or turn off `totem-override` to restore all three checks. A spare totem in your inventory does not count.
 
 ### Auto Potion
 
@@ -108,7 +110,7 @@ Linux and macOS:
 ./gradlew build
 ```
 
-The build produces `build/libs/venomous-0.1.19-beta.1.jar`.
+The build produces `build/libs/venomous-0.1.19-beta.2.jar`.
 
 ## Source
 

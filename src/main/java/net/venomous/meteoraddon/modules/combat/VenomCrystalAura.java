@@ -17,6 +17,7 @@ import meteordevelopment.meteorclient.utils.misc.Keybind;
 import meteordevelopment.meteorclient.utils.render.color.Color;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 import net.venomous.meteoraddon.VenomousAddon;
 import net.venomous.meteoraddon.modules.automation.PlacementLook;
@@ -38,14 +39,17 @@ public final class VenomCrystalAura extends Module {
         .name("max-self-damage").description("Block actions that could cost more than this many HP.")
         .defaultValue(6).range(0, 40).sliderRange(0, 20).build());
     private final Setting<Double> reserve = settings.getDefaultGroup().add(new DoubleSetting.Builder()
-        .name("reserve-health").description("Minimum HP left after the blast, including absorption. Lethal blasts always stop.")
+        .name("reserve-health").description("Minimum HP left after the blast, including absorption.")
         .defaultValue(6).range(0, 40).sliderRange(0, 20).build());
+    private final Setting<Boolean> totemOverride = settings.getDefaultGroup().add(new BoolSetting.Builder()
+        .name("totem-override").description("Ignore self-damage, reserve and lethal limits while holding a totem in either hand. Can consume the totem.")
+        .defaultValue(true).build());
     private final Setting<Integer> delay = settings.getDefaultGroup().add(new IntSetting.Builder()
         .name("action-delay").description("Minimum ticks between actions.")
         .defaultValue(6).range(2, 40).sliderRange(2, 20).build());
 
     private ClientLevel world;
-    private CrystalPreview.Site displayed;
+    private CrystalPreview displayed;
     private CrystalPreview preview;
     private String stats;
     private AABB highlight;
@@ -93,7 +97,8 @@ public final class VenomCrystalAura extends Module {
         }
 
         boolean held = actionKey.get().isPressed();
-        var limits = new CrystalPreview.Limits(minimum.get(), maximum.get(), reserve.get());
+        boolean protectedByTotem = totemOverride.get() && mc.player.isHolding(Items.TOTEM_OF_UNDYING);
+        var limits = new CrystalPreview.Limits(minimum.get(), maximum.get(), reserve.get(), protectedByTotem);
         var choice = CrystalArena.choose(mc.player, limits, autoSwitch.get());
         if (choice == null) {
             clearPreview();
@@ -148,10 +153,11 @@ public final class VenomCrystalAura extends Module {
         String action = preview.site().breaking() ? "Break" : "Place";
         String headline = status.label;
         if (status.warning()) headline = "BLOCKED  /  " + status.label;
-        else if (status == CrystalPreview.Status.READY) {
+        else if (status.actionable()) {
             String control = actionKey.get().isPressed() ? "Active" : "Hold " + actionKey.get();
             if (cooldown > 0) control = "Wait " + cooldown + (cooldown == 1 ? " tick" : " ticks");
             headline = action + "  /  " + control;
+            if (status == CrystalPreview.Status.TOTEM) headline += "  /  " + status.label;
         }
         int width = Math.max(mc.font.width(headline), mc.font.width(stats)) + 18;
         int left = (event.graphics.guiWidth() - width) / 2;
@@ -161,6 +167,6 @@ public final class VenomCrystalAura extends Module {
         event.graphics.fill(left, top, left + 2, top + 29, color);
         event.graphics.text(mc.font, headline, left + 9, top + 5, color, false);
         event.graphics.text(mc.font, stats, left + 9, top + 16, 0xfff0f3f6, false);
-        displayed = status == CrystalPreview.Status.READY ? preview.site() : null;
+        displayed = status.actionable() ? preview : null;
     }
 }
