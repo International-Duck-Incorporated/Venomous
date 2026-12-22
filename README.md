@@ -4,7 +4,7 @@ Venomous is a Meteor Client addon for Minecraft, developed by International Duck
 
 ## Reborn
 
-**Development build `0.1.19-beta.2`**
+**Development build `0.1.20-beta.1`**
 
 The Reborn rewrite is now on `main` on both GitHub and GitLab. This is a beta, not a stable release.
 
@@ -28,7 +28,7 @@ Use only in environments where the server rules permit the addon.
 
 ## Modules
 
-The Venomous category contains 23 modules. Venom Auto Totem, Venom Auto Armor, Venom Auto Tool and Venom Velocity defer to their Meteor equivalents when those are enabled.
+The Venomous category contains 24 modules. Venom Auto Totem, Venom Auto Armor, Venom Auto Tool and Venom Velocity defer to their Meteor equivalents when those are enabled.
 
 - Aimbot, Trigger Bot and Mace Kill share player checks. Anti Bot adds a spawn delay and optional roster and creative checks. The roster check can reject legitimate players on servers that omit their player info.
 - Target Strafe follows Aimbot's current target or uses the crosshair when Aimbot is off. It works on the ground and in the air without requiring attack held by default. Bridge and Assert Dominance take movement priority.
@@ -65,6 +65,16 @@ Block placement waits for the crosshair and a fresh line-of-sight check to agree
 - **Venom Auto Tool** highlights the shape of the block being mined. Mint means the selected tool is fast and meets the durability and harvest checks. Gold means it falls short.
 - **Auto Potion** marks your feet while lining up a throw.
 - **Surround**, **Auto Trap**, **Auto Mine**, **Auto Farm** and **Bucket Clutch** highlight their working block. **Pearl Escape** shows the projected path and landing.
+
+### Spear Kill
+
+Hold a spear in your main hand and enable **Spear Kill**. It targets visible players by default, respects friends and Anti Bot, and keeps its target while eligible. Change **Targets** to include mobs. The default search covers eight blocks in a 70° cone.
+
+- **Auto** jabs at full cooldown within the spear's reach. For a farther target, release movement keys to let it wind up and advance across clear, level ground. It stops the advance when the target takes damage. Expect to finish closer to the target.
+- **Jab** leaves movement to you. **Charge** only starts outside jab reach. Each spear uses its own charge timing.
+- **Turn Speed** defaults to 12° per tick. **Charge Speed** defaults to 0.85 blocks per tick. The target ring is gold while aiming, blue during a charge and mint for a strike.
+
+Switching away from the spear, moving manually or losing the target interrupts an automatic charge. Bridge and Assert Dominance take priority. A gap or obstruction blocks the advance. The module checks for excluded entities along the piercing attack line. Moving targets and server movement corrections can still cause misses.
 
 ### Venom Crystal Aura
 
@@ -110,7 +120,7 @@ Linux and macOS:
 ./gradlew build
 ```
 
-The build produces `build/libs/venomous-0.1.19-beta.2.jar`.
+The build produces `build/libs/venomous-0.1.20-beta.1.jar`.
 
 ## Source
 

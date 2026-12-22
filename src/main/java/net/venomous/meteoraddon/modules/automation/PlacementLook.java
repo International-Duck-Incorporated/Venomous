@@ -115,9 +115,12 @@ public final class PlacementLook {
         return matches(desired, fresh) ? (BlockHitResult) fresh : null;
     }
 
-    public BlockHitResult face(Minecraft mc, BlockHitResult desired, int limit) {
+    public boolean aimAt(Minecraft mc, Vec3 point, int limit) {
         var p = mc.player;
-        var angles = toward(desired.getLocation().subtract(p.getEyePosition()), p.getYRot());
-        return aim(mc, angles, limit) ? crosshair(mc, desired) : null;
+        return aim(mc, toward(point.subtract(p.getEyePosition()), p.getYRot()), limit);
+    }
+
+    public BlockHitResult face(Minecraft mc, BlockHitResult desired, int limit) {
+        return aimAt(mc, desired.getLocation(), limit) ? crosshair(mc, desired) : null;
     }
 }

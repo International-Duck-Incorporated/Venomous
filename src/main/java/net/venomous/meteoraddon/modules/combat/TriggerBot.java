@@ -6,6 +6,8 @@ import meteordevelopment.meteorclient.events.world.TickEvent;
 import meteordevelopment.meteorclient.settings.IntSetting;
 import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.systems.modules.Module;
+import meteordevelopment.meteorclient.systems.modules.Modules;
+import net.minecraft.tags.ItemTags;
 import meteordevelopment.orbit.EventHandler;
 import meteordevelopment.meteorclient.mixin.MinecraftAccessor;
 import net.minecraft.world.entity.LivingEntity;
@@ -49,7 +51,9 @@ public final class TriggerBot extends Module {
 
     @EventHandler
     private void onTick(TickEvent.Pre event) {
-        if (PlacementLook.INSTANCE.busy() || !CombatTargets.canAct(mc) || !(mc.hitResult instanceof EntityHitResult hit)
+        if (PlacementLook.INSTANCE.busy() || !CombatTargets.canAct(mc)
+            || (mc.player.getMainHandItem().is(ItemTags.SPEARS) && Modules.get().isActive(SpearKill.class))
+            || !(mc.hitResult instanceof EntityHitResult hit)
             || !(hit.getEntity() instanceof LivingEntity target)
             || !mc.player.isWithinEntityInteractionRange(target, 0)
             || !targets.accepts(mc.player, target)) {

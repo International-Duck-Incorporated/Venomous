@@ -19,6 +19,7 @@ import net.venomous.meteoraddon.modules.movement.AssertDominance;
 import net.venomous.meteoraddon.modules.combat.Aimbot;
 import net.venomous.meteoraddon.modules.combat.AntiBot;
 import net.venomous.meteoraddon.modules.combat.MaceKill;
+import net.venomous.meteoraddon.modules.combat.SpearKill;
 import net.venomous.meteoraddon.modules.combat.TriggerBot;
 import net.venomous.meteoraddon.modules.combat.VenomCrystalAura;
 import net.venomous.meteoraddon.modules.inventory.AutoTotem;
@@ -49,6 +50,7 @@ public final class VenomousAddon extends MeteorAddon {
         Modules.get().add(new Velocity());
         Modules.get().add(new TargetStrafe());
         Modules.get().add(new MaceKill());
+        Modules.get().add(new SpearKill());
         Modules.get().add(new AssertDominance());
         Modules.get().add(new AutoEat());
         Modules.get().add(new AutoMine());
