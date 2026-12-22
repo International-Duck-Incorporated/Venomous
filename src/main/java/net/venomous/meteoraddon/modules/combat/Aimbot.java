@@ -13,6 +13,7 @@ import meteordevelopment.orbit.EventHandler;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import net.venomous.meteoraddon.VenomousAddon;
+import net.venomous.meteoraddon.modules.automation.PlacementLook;
 import net.venomous.meteoraddon.render.WorldPreview;
 import net.venomous.meteoraddon.render.WorldPreview.Tint;
 
@@ -73,6 +74,10 @@ public final class Aimbot extends Module {
 
     @EventHandler
     private void onTick(TickEvent.Post event) {
+        if (PlacementLook.INSTANCE.busy()) {
+            locked = null;
+            return;
+        }
         if (!CombatTargets.canAct(mc) || !AimMath.inputAllowed(hold.get(), mc.options.keyAttack.isDown())) {
             locked = null;
             return;

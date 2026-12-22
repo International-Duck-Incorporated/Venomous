@@ -19,9 +19,12 @@ import meteordevelopment.orbit.EventHandler;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.phys.AABB;
 import net.venomous.meteoraddon.VenomousAddon;
+import net.venomous.meteoraddon.modules.automation.PlacementLook;
+import net.venomous.meteoraddon.modules.inventory.InventoryActions;
 import net.venomous.meteoraddon.modules.movement.Bridge;
 
 public final class VenomCrystalAura extends Module {
+    private final Setting<Integer> turnSpeed = PlacementLook.speed(settings.getDefaultGroup(), 20);
     private final Setting<Keybind> actionKey = settings.getDefaultGroup().add(new KeybindSetting.Builder()
         .name("action-key").description("Hold to place and break crystals near valid targets.")
         .defaultValue(Keybind.fromKey(InputConstants.KEY_V)).build());
@@ -107,7 +110,16 @@ public final class VenomCrystalAura extends Module {
         // The player must have seen this exact site and action as ready on the previous frame.
         boolean confirmed = held && cooldown == 0 && preview.canAct(displayed);
         displayed = null;
-        if (confirmed && CrystalArena.act(mc.player, choice)) cooldown = delay.get();
+        if (!confirmed || !InventoryActions.available(mc)) return;
+        if (choice.hit() != null) {
+            var actual = PlacementLook.INSTANCE.face(mc, choice.hit(), turnSpeed.get());
+            if (actual == null) return;
+            choice = new CrystalArena.Choice(preview, actual, null, choice.supply());
+        }
+        if (CrystalArena.act(mc.player, choice)) {
+            InventoryActions.markAction(mc);
+            cooldown = delay.get();
+        }
     }
 
     @Override public String getInfoString() {

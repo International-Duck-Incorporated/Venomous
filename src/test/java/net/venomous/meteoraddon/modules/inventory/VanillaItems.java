@@ -13,7 +13,7 @@ import org.junit.jupiter.api.BeforeAll;
 
 import java.util.List;
 
-abstract class VanillaItems {
+public abstract class VanillaItems {
     private static boolean ready;
 
     @BeforeAll static synchronized void bootstrap() {

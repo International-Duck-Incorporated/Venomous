@@ -71,7 +71,7 @@ public final class AutoTool extends Module {
             preview.box(event, new AABB(x1, y1, z1, x2, y2, z2).move(mining), tint));
     }
 
-    static int bestSlot(BlockState state, IntFunction<ItemStack> item, int current, int reserve) {
+    public static int bestSlot(BlockState state, IntFunction<ItemStack> item, int current, int reserve) {
         int best = current;
         float speed = Math.max(1, speed(item.apply(current), state, reserve));
         for (int i = 0; i < Inventory.SELECTION_SIZE; i++) {

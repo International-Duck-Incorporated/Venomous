@@ -11,6 +11,7 @@ import meteordevelopment.meteorclient.mixin.MinecraftAccessor;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.EntityHitResult;
 import net.venomous.meteoraddon.VenomousAddon;
+import net.venomous.meteoraddon.modules.automation.PlacementLook;
 import net.venomous.meteoraddon.render.WorldPreview;
 import net.venomous.meteoraddon.render.WorldPreview.Tint;
 
@@ -48,7 +49,7 @@ public final class TriggerBot extends Module {
 
     @EventHandler
     private void onTick(TickEvent.Pre event) {
-        if (!CombatTargets.canAct(mc) || !(mc.hitResult instanceof EntityHitResult hit)
+        if (PlacementLook.INSTANCE.busy() || !CombatTargets.canAct(mc) || !(mc.hitResult instanceof EntityHitResult hit)
             || !(hit.getEntity() instanceof LivingEntity target)
             || !mc.player.isWithinEntityInteractionRange(target, 0)
             || !targets.accepts(mc.player, target)) {

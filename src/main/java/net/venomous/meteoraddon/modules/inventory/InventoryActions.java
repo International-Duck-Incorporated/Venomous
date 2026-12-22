@@ -6,12 +6,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.InventoryMenu;
 
-final class InventoryActions {
+public final class InventoryActions {
     private static int lastAction = Integer.MIN_VALUE;
 
     private InventoryActions() {}
 
-    static boolean ready(Minecraft mc, Class<? extends Module> conflicting) {
+    public static boolean ready(Minecraft mc, Class<? extends Module> conflicting) {
         var player = mc.player;
         return player != null && mc.level != null && mc.gameMode != null && player.isAlive()
             && !player.isSpectator() && !player.isCreative() && !player.isSleeping()
@@ -19,14 +19,18 @@ final class InventoryActions {
             && mc.getCameraEntity() == player && mc.isWindowActive() && !mc.isPaused()
             && safeMenu(mc.gui.screen() != null || mc.gui.overlay() != null,
                 player.containerMenu == player.inventoryMenu, player.inventoryMenu.getCarried().isEmpty())
-            && player.tickCount != lastAction && !Modules.get().isActive(conflicting);
+            && available(mc) && !Modules.get().isActive(conflicting);
+    }
+
+    public static boolean available(Minecraft mc) {
+        return mc.player != null && mc.player.tickCount != lastAction;
     }
 
     static boolean safeMenu(boolean screen, boolean ownInventory, boolean emptyCursor) {
         return !screen && ownInventory && emptyCursor;
     }
 
-    static void markAction(Minecraft mc) {
+    public static void markAction(Minecraft mc) {
         lastAction = mc.player.tickCount;
     }
 

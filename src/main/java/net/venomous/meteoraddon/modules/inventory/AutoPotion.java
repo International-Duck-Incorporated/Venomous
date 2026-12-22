@@ -94,6 +94,7 @@ public final class AutoPotion extends Module {
             owner = mc.player;
             look = new PotionLook(owner.getXRot(), lookTicks.get());
         }
+        InventoryActions.markAction(mc);
         if (look.ready()) {
             look.turnBack();
             throwPotion(slot);

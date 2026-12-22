@@ -1,6 +1,17 @@
 package net.venomous.meteoraddon;
 
 import com.mojang.logging.LogUtils;
+import meteordevelopment.meteorclient.MeteorClient;
+import net.venomous.meteoraddon.modules.automation.PlacementLook;
+import net.venomous.meteoraddon.modules.inventory.AutoEat;
+import net.venomous.meteoraddon.modules.automation.AutoMine;
+import net.venomous.meteoraddon.modules.automation.AutoSurround;
+import net.venomous.meteoraddon.modules.automation.AutoTrap;
+import net.venomous.meteoraddon.modules.automation.PearlEscape;
+import net.venomous.meteoraddon.modules.automation.BucketClutch;
+import net.venomous.meteoraddon.modules.inventory.AutoRefill;
+import net.venomous.meteoraddon.modules.automation.AutoFish;
+import net.venomous.meteoraddon.modules.automation.AutoFarm;
 import net.venomous.meteoraddon.modules.movement.Bridge;
 import net.venomous.meteoraddon.modules.movement.Velocity;
 import net.venomous.meteoraddon.modules.movement.TargetStrafe;
@@ -24,6 +35,7 @@ public final class VenomousAddon extends MeteorAddon {
 
     @Override
     public void onInitialize() {
+        MeteorClient.EVENT_BUS.subscribe(PlacementLook.INSTANCE);
         Modules.get().add(new AntiBot());
         Modules.get().add(new AutoTotem());
         Modules.get().add(new AutoPotion());
@@ -38,6 +50,15 @@ public final class VenomousAddon extends MeteorAddon {
         Modules.get().add(new TargetStrafe());
         Modules.get().add(new MaceKill());
         Modules.get().add(new AssertDominance());
+        Modules.get().add(new AutoEat());
+        Modules.get().add(new AutoMine());
+        Modules.get().add(new AutoSurround());
+        Modules.get().add(new AutoTrap());
+        Modules.get().add(new PearlEscape());
+        Modules.get().add(new BucketClutch());
+        Modules.get().add(new AutoRefill());
+        Modules.get().add(new AutoFish());
+        Modules.get().add(new AutoFarm());
         LogUtils.getLogger().info("Registered Venomous modules");
     }
 
